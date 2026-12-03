@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Site Claim Compiler — Expense & Receipt Reimbursement Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #0f172a;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #1e293b;
+      --link: #2563eb;
+      --error: #dc2626;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --card: #111827;
+        --border: #1f2937;
+        --card-border: #1f2937;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #1e293b;
+        --secondary-foreground: #e2e8f0;
+        --link: #60a5fa;
+        --error: #f87171;
+      }
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Print & A4 Report Styling */
+    .report-sheet {
+      background: #ffffff;
+      color: #111827;
+      width: 100%;
+      max-width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto 24px auto;
+      padding: 16mm 15mm;
+      box-sizing: border-box;
+      border: 1px solid #d1d5db;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 640px) {
+      .report-sheet {
+        padding: 16px 14px;
+        min-height: auto;
+      }
+    }
+
+    .receipt-img-frame {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .receipt-img-frame img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        color: #111827 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #view-output {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      #report-pages-container {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .report-sheet {
+        width: 100% !important;
+        max-width: none !important;
+        min-height: 277mm !important;
+        margin: 0 !important;
+        padding: 4mm 4mm !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .report-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .avoid-break {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+
+  <!-- Top App Chrome -->
+  <header class="no-print sticky top-0 z-30 bg-[var(--background)]/95 backdrop-blur border-b border-[var(--border)]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0 font-bold text-sm">
+          RM
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-semibold tracking-tight truncate">Site Claim Compiler</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate">Compile claims, label receipts &amp; generate reimbursement sheets</p>
+        </div>
+      </div>
+
+      <!-- View Switcher -->
+      <div class="flex items-center gap-1 p-1 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+        <button id="tab-build" type="button" onclick="switchTab('build')"
+          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5">
+          <span>1. Build Claims</span>
+          <span id="badge-count" class="px-1.5 py-0.5 rounded-full text-xs font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)]">0</span>
+        </button>
+        <button id="tab-output" type="button" onclick="switchTab('output')"
+          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5">
+          <span>2. Compiled Output</span>
+          <span id="badge-pages" class="px-1.5 py-0.5 rounded-full text-xs font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)]">1 pg</span>
+        </button>
+      </div>
+
+      <!-- Running Total Pill -->
+      <div class="hidden sm:flex items-center gap-3">
+        <div class="text-right">
+          <div class="text-xs text-[var(--muted-foreground)]">Total Claim</div>
+          <div id="header-total" class="text-sm font-bold font-mono tabular-nums">RM 0.00</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5">
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: BUILD CLAIMS                                      -->
+    <!-- ========================================================= -->
+    <section id="view-build" class="no-print space-y-5">
+
+      <!-- Claim Sheet Details Card -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold">Claim Sheet Details</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Shown in the Page 1 summary header for finance reimbursement</p>
+          </div>
+          <button id="toggle-meta-btn" type="button" onclick="toggleMetaFields()"
+            class="text-xs text-[var(--link)] hover:underline sm:hidden">
+            Hide
+          </button>
+        </div>
+        <div id="meta-fields-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="lg:col-span-2">
+            <label for="meta-title" class="block text-xs text-[var(--muted-foreground)] mb-1">Report Title</label>
+            <input id="meta-title" type="text" placeholder="e.g., Site Expense Reimbursement Claim"
+              class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="meta-claimant" class="block text-xs text-[var(--muted-foreground)] mb-1">Claimant Name</label>
+            <input id="meta-claimant" type="text" placeholder="e.g., Ahmad Faizal (Site Eng.)"
+              class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="meta-project" class="block text-xs text-[var(--muted-foreground)] mb-1">Project / Site</label>
+            <input id="meta-project" type="text" placeholder="e.g., Residensi Timur — Block B"
+              class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="meta-date" class="block text-xs text-[var(--muted-foreground)] mb-1">Claim Date</label>
+              <input id="meta-date" type="date"
+                class="w-full px-2.5 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="meta-ref" class="block text-xs text-[var(--muted-foreground)] mb-1">Ref No.</label>
+              <input id="meta-ref" type="text" placeholder="CLM-001"
+                class="w-full px-2.5 py-2 text-xs font-mono rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Workspace: Form + Claims Queue -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left: Add / Edit Claim Form -->
+        <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[var(--card-border)]">
+            <h2 id="form-heading" class="text-sm font-semibold">Add New Claim</h2>
+            <span id="form-label-badge"
+              class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+              Label: C-01
+            </span>
+          </div>
+
+          <form id="claim-form" onsubmit="handleFormSubmit(event)" class="space-y-3.5">
+            <div>
+              <label for="claim-title" class="block text-xs font-medium mb-1">Claim Title <span class="text-[var(--error)]">*</span></label>
+              <input id="claim-title" type="text" required placeholder="e.g., PVC Pipes &amp; Fittings, Site Crew Lunch"
+                class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="claim-amount" class="block text-xs font-medium mb-1">Amount (RM) <span class="text-[var(--error)]">*</span></label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-[var(--muted-foreground)]">RM</span>
+                  <input id="claim-amount" type="number" step="0.01" min="0" required placeholder="0.00"
+                    class="w-full pl-9 pr-3 py-2 text-xs font-mono tabular-nums rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+              </div>
+              <div>
+                <label for="claim-category" class="block text-xs font-medium mb-1">Category</label>
+                <select id="claim-category"
+                  class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+                  <option value="Materials">Materials</option>
+                  <option value="Equipment">Equipment</option>
+                  <option value="Tools">Tools</option>
+                  <option value="Food & Refreshments">Food &amp; Refreshments</option>
+                  <option value="Transport & Fuel">Transport &amp; Fuel</option>
+                  <option value="Others">Others</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="claim-date" class="block text-xs font-medium mb-1">Receipt Date</label>
+              <input id="claim-date" type="date"
+                class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="claim-desc" class="block text-xs font-medium mb-1">Description / Remarks</label>
+              <textarea id="claim-desc" rows="2" placeholder="Supplier name, purpose, quantity, or site location..."
+                class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
+            </div>
+
+            <!-- Receipt Upload Dropzone -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-medium">Receipt Image(s)</label>
+                <span class="text-xs text-[var(--muted-foreground)]">JPG, PNG, WEBP</span>
+              </div>
+
+              <div id="dropzone"
+                onclick="document.getElementById('receipt-input').click()"
+                ondragover="handleDragOver(event)"
+                ondragleave="handleDragLeave(event)"
+                ondrop="handleDrop(event)"
+                class="border-2 border-dashed border-[var(--border)] rounded-lg p-4 text-center cursor-pointer transition-colors hover:border-[var(--primary)] hover:bg-[var(--background)]/50">
+                <input id="receipt-input" type="file" accept="image/*" multiple class="hidden" onchange="handleFileSelect(event)" />
+                <div class="text-xs font-medium">Click to upload or drag &amp; drop receipt</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">You can attach one or multiple photos per claim</div>
+              </div>
+
+              <!-- Uploaded Thumbnails Preview -->
+              <div id="draft-receipts-preview" class="mt-2.5 grid grid-cols-2 gap-2 empty:hidden"></div>
+            </div>
+
+            <div class="pt-2 flex items-center gap-2">
+              <button id="submit-claim-btn" type="submit"
+                class="flex-1 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+                + Add Claim to List
+              </button>
+              <button id="cancel-edit-btn" type="button" onclick="cancelEdit()"
+                class="hidden px-3 py-2.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right: Compiled Claims Queue -->
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[var(--card-border)]">
+            <div>
+              <h2 class="text-sm font-semibold">Claim List</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Each item is automatically labeled for cross-checking with receipts</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="loadSampleClaims()"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+                Load Sample Data
+              </button>
+              <button id="clear-all-btn" type="button" onclick="clearAllClaims()"
+                class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--error)] border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+                Clear All
+              </button>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="empty-claims-state" class="py-12 px-4 text-center space-y-3">
+            <div class="w-12 h-12 mx-auto rounded-full bg-[var(--background)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">No claims added yet</p>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 max-w-sm mx-auto">
+                Add your first site expense on the left, or load sample site engineer claims to preview the compiled reimbursement report.
+              </p>
+            </div>
+            <button type="button" onclick="loadSampleClaims()"
+              class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition-opacity">
+              Try with 3 Sample Site Claims
+            </button>
+          </div>
+
+          <!-- Claims List Container -->
+          <div id="claims-list" class="space-y-2.5"></div>
+
+          <!-- Summary Footer Bar -->
+          <div id="queue-footer" class="hidden mt-4 pt-4 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-xs text-[var(--muted-foreground)]">Total Overall Claim (<span id="footer-count">0</span> items)</div>
+              <div id="footer-total" class="text-lg font-bold font-mono tabular-nums">RM 0.00</div>
+            </div>
+            <button type="button" onclick="switchTab('output')"
+              class="px-4 py-2.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity flex items-center gap-1.5">
+              <span>Compile &amp; Preview Report</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: COMPILED OUTPUT & PRINT/PDF PREVIEW               -->
+    <!-- ========================================================= -->
+    <section id="view-output" class="hidden space-y-5">
+
+      <!-- Output Controls Toolbar -->
+      <div class="no-print bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" onclick="switchTab('build')"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+            &larr; Edit Claims
+          </button>
+
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)]">Receipts / page:</span>
+            <select id="receipts-per-page" onchange="renderReport()"
+              class="px-2.5 py-1.5 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+              <option value="2" selected>2 per page (Compact)</option>
+              <option value="1">1 per page (Full Size)</option>
+            </select>
+          </div>
+
+          <label class="flex items-center gap-1.5 text-xs cursor-pointer select-none">
+            <input id="toggle-signatures" type="checkbox" checked onchange="renderReport()" class="accent-[var(--primary)] rounded" />
+            <span class="text-[var(--muted-foreground)]">Signature block</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="window.print()"
+            class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z" />
+            </svg>
+            <span>Print</span>
+          </button>
+          <button type="button" onclick="downloadStandaloneReport()"
+            class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors flex items-center gap-1.5">
+            <span>Download HTML</span>
+          </button>
+          <button id="download-pdf-btn" type="button" onclick="downloadCompiledPDF()"
+            class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+            <span id="download-pdf-label">Download PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Export Status Banner -->
+      <div id="export-status" class="no-print hidden px-4 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs flex items-center justify-between gap-2">
+        <span id="export-status-text"></span>
+        <button type="button" onclick="document.getElementById('export-status').classList.add('hidden')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)]">&times;</button>
+      </div>
+
+      <!-- Rendered A4 Report Pages -->
+      <div id="report-pages-container" class="pb-8"></div>
+    </section>
+
+  </main>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightbox-modal" class="no-print hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeLightbox()">
+    <div class="max-w-3xl w-full bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+        <div id="lightbox-caption" class="text-xs font-semibold"></div>
+        <button type="button" onclick="closeLightbox()" class="text-xs px-2 py-1 rounded hover:bg-[var(--background)]">Close &times;</button>
+      </div>
+      <div class="p-4 bg-black/20 flex items-center justify-center max-h-[75vh] overflow-auto">
+        <img id="lightbox-img" src="" alt="Receipt preview" class="max-w-full max-h-[68vh] object-contain rounded" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // STATE & PERSISTENCE
+    // =========================================================
+    const STORAGE_KEY = 'site_claim_compiler_v1';
+
+    let state = {
+      meta: {
+        title: 'Site Expense Reimbursement Claim',
+        claimant: '',
+        project: '',
+        date: todayISO(),
+        ref: 'CLM-' + new Date().getFullYear() + '-001'
+      },
+      claims: [] // { id, title, category, date, amount, description, receipts: [dataUrl, ...] }
+    };
+
+    let draftReceipts = []; // Array of dataUrls for current form
+    let editingId = null;
+    let activeTab = 'build';
+
+    function todayISO() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function formatRM(num) {
+      const val = Number(num) || 0;
+      return 'RM ' + val.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatLabel(index) {
+      return 'C-' + String(index + 1).padStart(2, '0');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Quota exceeded if many huge images; fail gracefully without crashing
+        console.warn('Could not persist to localStorage:', e);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.meta = { ...state.meta, ...(parsed.meta || {}) };
+            state.claims = Array.isArray(parsed.claims) ? parsed.claims : [];
+          }
+        }
+      } catch (e) {
+        console.warn('Could not load saved state:', e);
+      }
+    }
+
+    // =========================================================
+    // META INPUT BINDING
+    // =========================================================
+    function bindMetaInputs() {
+      const fields = [
+        ['meta-title', 'title'],
+        ['meta-claimant', 'claimant'],
+        ['meta-project', 'project'],
+        ['meta-date', 'date'],
+        ['meta-ref', 'ref']
+      ];
+      fields.forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        el.value = state.meta[key] || '';
+        el.addEventListener('input', () => {
+          state.meta[key] = el.value;
+          saveState();
+          if (activeTab === 'output') renderReport();
+        });
+      });
+      document.getElementById('claim-date').value = todayISO();
+    }
+
+    function toggleMetaFields() {
+      const grid = document.getElementById('meta-fields-grid');
+      const btn = document.getElementById('toggle-meta-btn');
+      const hidden = grid.classList.toggle('hidden');
+      btn.textContent = hidden ? 'Show' : 'Hide';
+    }
+
+    // =========================================================
+    // IMAGE PROCESSING (RESIZE & ROTATE)
+    // =========================================================
+    function processImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const MAX_DIM = 1400;
+            let w = img.width;
+            let h = img.height;
+            if (w > MAX_DIM || h > MAX_DIM) {
+              const ratio = Math.min(MAX_DIM / w, MAX_DIM / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function rotateDataUrl90(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.height;
+          canvas.height = img.width;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(img, -img.width / 2, -img.height / 2);
+          resolve(canvas.toDataURL('image/jpeg', 0.88));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    async function addFilesToDraft(files) {
+      const imageFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+      for (const file of imageFiles) {
+        try {
+          const dataUrl = await processImageFile(file);
+          draftReceipts.push(dataUrl);
+        } catch (err) {
+          console.error('Failed to process receipt image:', err);
+        }
+      }
+      renderDraftReceipts();
+    }
+
+    function handleFileSelect(event) {
+      if (event.target.files && event.target.files.length) {
+        addFilesToDraft(event.target.files);
+        event.target.value = '';
+      }
+    }
+
+    function handleDragOver(event) {
+      event.preventDefault();
+      document.getElementById('dropzone').classList.add('border-[var(--primary)]', 'bg-[var(--background)]');
+    }
+
+    function handleDragLeave(event) {
+      event.preventDefault();
+      document.getElementById('dropzone').classList.remove('border-[var(--primary)]', 'bg-[var(--background)]');
+    }
+
+    function handleDrop(event) {
+      event.preventDefault();
+      handleDragLeave(event);
+      if (event.dataTransfer && event.dataTransfer.files.length) {
+        addFilesToDraft(event.dataTransfer.files);
+      }
+    }
+
+    async function rotateDraftReceipt(idx) {
+      draftReceipts[idx] = await rotateDataUrl90(draftReceipts[idx]);
+      renderDraftReceipts();
+    }
+
+    function removeDraftReceipt(idx) {
+      draftReceipts.splice(idx, 1);
+      renderDraftReceipts();
+    }
+
+    function renderDraftReceipts() {
+      const container = document.getElementById('draft-receipts-preview');
+      if (!draftReceipts.length) {
+        container.innerHTML = '';
+        return;
+      }
+      container.innerHTML = draftReceipts.map((src, idx) => `
+        <div class="relative group rounded-lg border border-[var(--border)] bg-[var(--background)] overflow-hidden">
+          <div class="h-28 flex items-center justify-center p-1 cursor-pointer" onclick="openDraftLightbox(${idx})">
+            <img src="${src}" alt="Receipt ${idx + 1}" class="max-h-full max-w-full object-contain rounded" />
+          </div>
+          <div class="flex items-center justify-between px-2 py-1 border-t border-[var(--border)] bg-[var(--card)] text-xs">
+            <span class="text-[var(--muted-foreground)]">Img ${idx + 1}</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="rotateDraftReceipt(${idx})" title="Rotate 90°"
+                class="text-[var(--link)] hover:underline">Rotate</button>
+              <button type="button" onclick="removeDraftReceipt(${idx})" title="Remove"
+                class="text-[var(--error)] hover:underline">Remove</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================
+    // CRUD CLAIMS
+    // =========================================================
+    function handleFormSubmit(event) {
+      event.preventDefault();
+      const title = document.getElementById('claim-title').value.trim();
+      const amount = parseFloat(document.getElementById('claim-amount').value);
+      const category = document.getElementById('claim-category').value;
+      const date = document.getElementById('claim-date').value || todayISO();
+      const description = document.getElementById('claim-desc').value.trim();
+
+      if (!title || isNaN(amount) || amount < 0) return;
+
+      if (editingId) {
+        const idx = state.claims.findIndex(c => c.id === editingId);
+        if (idx !== -1) {
+          state.claims[idx] = {
+            ...state.claims[idx],
+            title,
+            amount: Math.round(amount * 100) / 100,
+            category,
+            date,
+            description,
+            receipts: [...draftReceipts]
+          };
+        }
+        editingId = null;
+      } else {
+        state.claims.push({
+          id: 'clm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          title,
+          amount: Math.round(amount * 100) / 100,
+          category,
+          date,
+          description,
+          receipts: [...draftReceipts]
+        });
+      }
+
+      resetForm();
+      saveState();
+      renderAll();
+    }
+
+    function resetForm() {
+      editingId = null;
+      draftReceipts = [];
+      document.getElementById('claim-form').reset();
+      document.getElementById('claim-date').value = todayISO();
+      document.getElementById('form-heading').textContent = 'Add New Claim';
+      document.getElementById('submit-claim-btn').textContent = '+ Add Claim to List';
+      document.getElementById('cancel-edit-btn').classList.add('hidden');
+      renderDraftReceipts();
+      updateFormLabelBadge();
+    }
+
+    function editClaim(id) {
+      const idx = state.claims.findIndex(c => c.id === id);
+      if (idx === -1) return;
+      const item = state.claims[idx];
+      editingId = id;
+      document.getElementById('claim-title').value = item.title;
+      document.getElementById('claim-amount').value = item.amount.toFixed(2);
+      document.getElementById('claim-category').value = item.category;
+      document.getElementById('claim-date').value = item.date || todayISO();
+      document.getElementById('claim-desc').value = item.description || '';
+      draftReceipts = [...(item.receipts || [])];
+      document.getElementById('form-heading').textContent = `Edit Claim (${formatLabel(idx)})`;
+      document.getElementById('form-label-badge').textContent = `Editing: ${formatLabel(idx)}`;
+      document.getElementById('submit-claim-btn').textContent = 'Save Changes';
+      document.getElementById('cancel-edit-btn').classList.remove('hidden');
+      renderDraftReceipts();
+      document.getElementById('claim-title').focus();
+    }
+
+    function cancelEdit() {
+      resetForm();
+    }
+
+    function deleteClaim(id) {
+      state.claims = state.claims.filter(c => c.id !== id);
+      if (editingId === id) resetForm();
+      saveState();
+      renderAll();
+    }
+
+    function moveClaim(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= state.claims.length) return;
+      const temp = state.claims[idx];
+      state.claims[idx] = state.claims[target];
+      state.claims[target] = temp;
+      saveState();
+      renderAll();
+    }
+
+    function clearAllClaims() {
+      if (!state.claims.length) return;
+      state.claims = [];
+      resetForm();
+      saveState();
+      renderAll();
+    }
+
+    function updateFormLabelBadge() {
+      if (editingId) return;
+      document.getElementById('form-label-badge').textContent = `Label: ${formatLabel(state.claims.length)}`;
+    }
+
+    // =========================================================
+    // RENDER CLAIMS LIST & TOTALS
+    // =========================================================
+    function getTotalAmount() {
+      return state.claims.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    }
+
+    function getReceiptEntries() {
+      // Flatten claims into printable receipt slots (1 slot per receipt image, or 1 placeholder slot if claim has no receipt)
+      const entries = [];
+      state.claims.forEach((claim, idx) => {
+        const label = formatLabel(idx);
+        if (claim.receipts && claim.receipts.length > 0) {
+          claim.receipts.forEach((src, rIdx) => {
+            entries.push({
+              label,
+              subLabel: claim.receipts.length > 1 ? `${label} (${rIdx + 1}/${claim.receipts.length})` : label,
+              claim,
+              src
+            });
+          });
+        } else {
+          entries.push({
+            label,
+            subLabel: label,
+            claim,
+            src: null
+          });
+        }
+      });
+      return entries;
+    }
+
+    function renderClaimsList() {
+      const listEl = document.getElementById('claims-list');
+      const emptyEl = document.getElementById('empty-claims-state');
+      const footerEl = document.getElementById('queue-footer');
+      const clearBtn = document.getElementById('clear-all-btn');
+
+      const total = getTotalAmount();
+      document.getElementById('header-total').textContent = formatRM(total);
+      document.getElementById('footer-total').textContent = formatRM(total);
+      document.getElementById('footer-count').textContent = state.claims.length;
+      document.getElementById('badge-count').textContent = state.claims.length;
+
+      const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
+      const receiptEntries = getReceiptEntries();
+      const totalPages = 1 + (receiptEntries.length ? Math.ceil(receiptEntries.length / perPage) : 0);
+      document.getElementById('badge-pages').textContent = `${totalPages} pg`;
+
+      updateFormLabelBadge();
+
+      if (!state.claims.length) {
+        emptyEl.classList.remove('hidden');
+        footerEl.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      footerEl.classList.remove('hidden');
+      clearBtn.classList.remove('hidden');
+
+      listEl.innerHTML = state.claims.map((claim, idx) => {
+        const label = formatLabel(idx);
+        const receiptCount = (claim.receipts || []).length;
+        const thumbHtml = receiptCount > 0
+          ? `<button type="button" onclick="openClaimLightbox(${idx})"
+               class="w-14 h-14 rounded-lg border border-[var(--border)] bg-[var(--background)] overflow-hidden shrink-0 relative group" title="Click to preview receipt">
+               <img src="${claim.receipts[0]}" alt="Receipt" class="w-full h-full object-cover" />
+               ${receiptCount > 1 ? `<span class="absolute bottom-0.5 right-0.5 px-1 rounded text-xs font-mono bg-black/75 text-white">+${receiptCount - 1}</span>` : ''}
+             </button>`
+          : `<div class="w-14 h-14 rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] shrink-0 flex items-center justify-center text-xs text-[var(--muted-foreground)] text-center leading-tight p-1">
+               No img
+             </div>`;
+
+        return `
+          <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)]/60 flex items-start gap-3">
+            ${thumbHtml}
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">${label}</span>
+                <span class="text-xs font-semibold truncate">${escapeHtml(claim.title)}</span>
+                <span class="px-1.5 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)]">${escapeHtml(claim.category)}</span>
+              </div>
+              ${claim.description ? `<p class="text-xs text-[var(--muted-foreground)] mt-1 line-clamp-2">${escapeHtml(claim.description)}</p>` : ''}
+              <div class="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-[var(--muted-foreground)]">
+                <span>Date: ${escapeHtml(claim.date || '-')}</span>
+                <span>Receipts: ${receiptCount}</span>
+              </div>
+            </div>
+            <div class="text-right shrink-0 flex flex-col items-end justify-between gap-2">
+              <div class="text-sm font-bold font-mono tabular-nums">${formatRM(claim.amount)}</div>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="moveClaim(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move up"
+                  class="px-1.5 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)] disabled:opacity-30">&uarr;</button>
+                <button type="button" onclick="moveClaim(${idx}, 1)" ${idx === state.claims.length - 1 ? 'disabled' : ''} title="Move down"
+                  class="px-1.5 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)] disabled:opacity-30">&darr;</button>
+                <button type="button" onclick="editClaim('${claim.id}')" title="Edit"
+                  class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">Edit</button>
+                <button type="button" onclick="deleteClaim('${claim.id}')" title="Delete"
+                  class="px-2 py-1 rounded border border-[var(--border)] text-xs text-[var(--error)] hover:bg-[var(--card)]">&times;</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================
+    // RENDER COMPILED MULTI-PAGE REPORT (PAGE 1 SUMMARY + PAGE 2+ RECEIPTS)
+    // =========================================================
+    function buildReportHTML() {
+      const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
+      const showSignatures = document.getElementById('toggle-signatures').checked;
+      const total = getTotalAmount();
+      const receiptEntries = getReceiptEntries();
+      const receiptPageCount = receiptEntries.length ? Math.ceil(receiptEntries.length / perPage) : 0;
+      const totalPages = 1 + receiptPageCount;
+
+      // Map each claim label to the page number(s) where its receipt appears
+      const labelToPages = {};
+      receiptEntries.forEach((entry, idx) => {
+        const pageNum = 2 + Math.floor(idx / perPage);
+        if (!labelToPages[entry.label]) labelToPages[entry.label] = new Set();
+        labelToPages[entry.label].add(pageNum);
+      });
+
+      // Category breakdown
+      const catTotals = {};
+      state.claims.forEach(c => {
+        catTotals[c.category] = (catTotals[c.category] || 0) + (Number(c.amount) || 0);
+      });
+      const catSummaryHtml = Object.keys(catTotals).length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
+            ${Object.entries(catTotals).map(([cat, amt]) => `
+              <span style="font-size:11px;padding:3px 8px;border-radius:4px;background:#f3f4f6;border:1px solid #e5e7eb;color:#374151;">
+                ${escapeHtml(cat)}: <strong style="font-family:monospace;">${formatRM(amt)}</strong>
+              </span>
+            `).join('')}
+          </div>`
+        : '';
+
+      // PAGE 1: SUMMARY SHEET
+      const tableRowsHtml = state.claims.length
+        ? state.claims.map((claim, idx) => {
+            const label = formatLabel(idx);
+            const pagesArr = labelToPages[label] ? Array.from(labelToPages[label]) : [];
+            const pageRef = claim.receipts && claim.receipts.length
+              ? `Pg ${pagesArr.join(', ')}`
+              : 'No img';
+            return `
+              <tr style="border-bottom:1px solid #e5e7eb;">
+                <td style="padding:9px 8px;vertical-align:top;white-space:nowrap;">
+                  <span style="display:inline-block;padding:2px 7px;border-radius:4px;background:#111827;color:#ffffff;font-family:monospace;font-weight:700;font-size:11px;">${label}</span>
+                </td>
+                <td style="padding:9px 8px;vertical-align:top;white-space:nowrap;font-size:12px;color:#4b5563;font-family:monospace;">
+                  ${escapeHtml(claim.date || '-')}
+                </td>
+                <td style="padding:9px 8px;vertical-align:top;">
+                  <div style="font-size:12.5px;font-weight:600;color:#111827;">${escapeHtml(claim.title)}</div>
+                  <div style="font-size:11px;color:#6b7280;margin-top:2px;">
+                    <span style="font-weight:600;color:#374151;">${escapeHtml(claim.category)}</span>${claim.description ? ' &mdash; ' + escapeHtml(claim.description) : ''}
+                  </div>
+                </td>
+                <td style="padding:9px 8px;vertical-align:top;text-align:center;white-space:nowrap;font-size:11px;color:#4b5563;">
+                  ${pageRef}
+                </td>
+                <td style="padding:9px 8px;vertical-align:top;text-align:right;white-space:nowrap;font-family:monospace;font-size:12.5px;font-weight:600;color:#111827;">
+                  ${formatRM(claim.amount)}
+                </td>
+              </tr>
+            `;
+          }).join('')
+        : `<tr><td colspan="5" style="padding:28px;text-align:center;color:#6b7280;font-size:13px;">No claims added yet. Switch to "Build Claims" to add expenses.</td></tr>`;
+
+      const signatureBlockHtml = showSignatures ? `
+        <div class="avoid-break" style="margin-top:28px;padding-top:16px;border-top:1px solid #e5e7eb;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;">
+          <div>
+            <div style="font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em;">Prepared By (Claimant)</div>
+            <div style="height:44px;border-bottom:1px solid #9ca3af;margin-top:8px;"></div>
+            <div style="font-size:11px;color:#374151;margin-top:4px;">Name: ${escapeHtml(state.meta.claimant || '________________________')}</div>
+            <div style="font-size:11px;color:#6b7280;">Date: ${escapeHtml(state.meta.date || '____________')}</div>
+          </div>
+          <div>
+            <div style="font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em;">Verified By (PM / Site Lead)</div>
+            <div style="height:44px;border-bottom:1px solid #9ca3af;margin-top:8px;"></div>
+            <div style="font-size:11px;color:#374151;margin-top:4px;">Name: ________________________</div>
+            <div style="font-size:11px;color:#6b7280;">Date: ____________</div>
+          </div>
+          <div>
+            <div style="font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em;">Approved By (Finance)</div>
+            <div style="height:44px;border-bottom:1px solid #9ca3af;margin-top:8px;"></div>
+            <div style="font-size:11px;color:#374151;margin-top:4px;">Name: ________________________</div>
+            <div style="font-size:11px;color:#6b7280;">Date: ____________</div>
+          </div>
+        </div>
+      ` : '';
+
+      const page1Html = `
+        <article class="report-sheet">
+          <div>
+            <!-- Document Header -->
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid #111827;">
+              <div>
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#4b5563;">Reimbursement Claim Summary</div>
+                <h2 style="font-size:20px;font-weight:800;color:#111827;margin:2px 0 0 0;line-height:1.25;">${escapeHtml(state.meta.title || 'Site Expense Reimbursement Claim')}</h2>
+              </div>
+              <div style="text-align:right;background:#f3f4f6;border:1px solid #d1d5db;border-radius:6px;padding:8px 14px;flex-shrink:0;">
+                <div style="font-size:10px;font-weight:600;text-transform:uppercase;color:#4b5563;">Total Overall Claim</div>
+                <div style="font-size:18px;font-weight:800;font-family:monospace;color:#111827;">${formatRM(total)}</div>
+              </div>
+            </div>
+
+            <!-- Metadata Grid -->
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 20px;margin-top:14px;padding:10px 12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;">
+              <div><span style="color:#6b7280;">Claimant:</span> <strong style="color:#111827;">${escapeHtml(state.meta.claimant || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Reference No.:</span> <strong style="font-family:monospace;color:#111827;">${escapeHtml(state.meta.ref || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Project / Site:</span> <strong style="color:#111827;">${escapeHtml(state.meta.project || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Claim Date:</span> <strong style="font-family:monospace;color:#111827;">${escapeHtml(state.meta.date || '—')}</strong></div>
+            </div>
+
+            <!-- Claims Table -->
+            <div style="margin-top:16px;overflow-x:auto;">
+              <table style="width:100%;border-collapse:collapse;">
+                <thead>
+                  <tr style="background:#f3f4f6;border-top:1px solid #d1d5db;border-bottom:2px solid #111827;">
+                    <th style="padding:8px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;color:#374151;width:64px;">Label</th>
+                    <th style="padding:8px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;color:#374151;width:92px;">Date</th>
+                    <th style="padding:8px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;color:#374151;">Claim Item &amp; Description</th>
+                    <th style="padding:8px;text-align:center;font-size:11px;font-weight:700;text-transform:uppercase;color:#374151;width:72px;">Receipt</th>
+                    <th style="padding:8px;text-align:right;font-size:11px;font-weight:700;text-transform:uppercase;color:#374151;width:115px;">Amount (RM)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${tableRowsHtml}
+                </tbody>
+                <tfoot>
+                  <tr style="background:#f9fafb;border-top:2px solid #111827;border-bottom:2px solid #111827;">
+                    <td colspan="4" style="padding:10px 8px;text-align:right;font-size:13px;font-weight:800;color:#111827;">
+                      TOTAL OVERALL CLAIM (${state.claims.length} ${state.claims.length === 1 ? 'ITEM' : 'ITEMS'})
+                    </td>
+                    <td style="padding:10px 8px;text-align:right;font-family:monospace;font-size:14px;font-weight:800;color:#111827;white-space:nowrap;">
+                      ${formatRM(total)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            ${catSummaryHtml}
+          </div>
+
+          <div>
+            ${signatureBlockHtml}
+            <div style="margin-top:16px;padding-top:8px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:11px;color:#6b7280;">
+              <span>${escapeHtml(state.meta.ref || 'Claim Summary')} &bull; ${escapeHtml(state.meta.project || 'Site Reimbursement')}</span>
+              <span>Page 1 of ${totalPages}</span>
+            </div>
+          </div>
+        </article>
+      `;
+
+      // PAGE 2+: LABELED RECEIPT PAGES
+      let receiptPagesHtml = '';
+      for (let i = 0; i < receiptEntries.length; i += perPage) {
+        const chunk = receiptEntries.slice(i, i + perPage);
+        const pageNum = 2 + Math.floor(i / perPage);
+        const imgBoxHeight = perPage === 1 ? '195mm' : '88mm';
+
+        const cardsHtml = chunk.map(entry => `
+          <div class="avoid-break" style="border:1px solid #d1d5db;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;background:#ffffff;">
+            <div style="padding:8px 12px;background:#f3f4f6;border-bottom:1px solid #d1d5db;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span style="padding:2px 8px;border-radius:4px;background:#111827;color:#ffffff;font-family:monospace;font-weight:700;font-size:12px;flex-shrink:0;">${escapeHtml(entry.subLabel)}</span>
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:700;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(entry.claim.title)}</div>
+                  <div style="font-size:11px;color:#4b5563;">${escapeHtml(entry.claim.category)} &bull; ${escapeHtml(entry.claim.date || '-')}</div>
+                </div>
+              </div>
+              <div style="text-align:right;flex-shrink:0;">
+                <div style="font-size:10px;color:#6b7280;text-transform:uppercase;">Claimed</div>
+                <div style="font-size:13.5px;font-weight:800;font-family:monospace;color:#111827;">${formatRM(entry.claim.amount)}</div>
+              </div>
+            </div>
+            ${entry.claim.description ? `<div style="padding:5px 12px;font-size:11px;color:#4b5563;background:#fafafa;border-bottom:1px solid #e5e7eb;">Note: ${escapeHtml(entry.claim.description)}</div>` : ''}
+            <div class="receipt-img-frame" style="height:${imgBoxHeight};padding:8px;">
+              ${entry.src
+                ? `<img src="${entry.src}" alt="Receipt ${escapeHtml(entry.subLabel)}" />`
+                : `<div style="text-align:center;color:#9ca3af;font-size:12px;">No receipt image attached for ${escapeHtml(entry.label)}</div>`
+              }
+            </div>
+          </div>
+        `).join('');
+
+        receiptPagesHtml += `
+          <article class="report-sheet">
+            <div style="flex:1;display:flex;flex-direction:column;">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px;margin-bottom:14px;border-bottom:2px solid #111827;">
+                <div>
+                  <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#111827;">Attached Receipts</span>
+                  <span style="font-size:11.5px;color:#6b7280;margin-left:8px;">Match labels with Page 1 Summary</span>
+                </div>
+                <span style="font-size:11px;font-family:monospace;color:#4b5563;">${escapeHtml(state.meta.ref || '')}</span>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:14px;flex:1;">
+                ${cardsHtml}
+              </div>
+            </div>
+
+            <div style="margin-top:14px;padding-top:8px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:11px;color:#6b7280;">
+              <span>${escapeHtml(state.meta.title || 'Site Expense Reimbursement Claim')}</span>
+              <span>Page ${pageNum} of ${totalPages}</span>
+            </div>
+          </article>
+        `;
+      }
+
+      return page1Html + receiptPagesHtml;
+    }
+
+    function renderReport() {
+      document.getElementById('report-pages-container').innerHTML = buildReportHTML();
+      // Update page badge
+      const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
+      const receiptEntries = getReceiptEntries();
+      const totalPages = 1 + (receiptEntries.length ? Math.ceil(receiptEntries.length / perPage) : 0);
+      document.getElementById('badge-pages').textContent = `${totalPages} pg`;
+    }
+
+    function downloadStandaloneReport() {
+      const reportHtml = buildReportHTML();
+      const safeRef = (state.meta.ref || 'claim-report').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const doc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(state.meta.title || 'Claim Report')} (${escapeHtml(state.meta.ref || '')})</title>
+  <style>
+    body { margin: 0; padding: 24px 12px; background: #e5e7eb; font-family: system-ui, -apple-system, sans-serif; color: #111827; }
+    .toolbar { max-width: 210mm; margin: 0 auto 16px auto; display: flex; justify-content: flex-end; gap: 8px; }
+    .btn { padding: 8px 16px; border-radius: 6px; border: none; background: #111827; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .report-sheet { background: #fff; color: #111827; width: 100%; max-width: 210mm; min-height: 297mm; margin: 0 auto 24px auto; padding: 16mm 15mm; box-sizing: border-box; border: 1px solid #d1d5db; box-shadow: 0 4px 20px rgba(0,0,0,0.08); display: flex; flex-direction: column; justify-content: space-between; }
+    .receipt-img-frame { background: #f9fafb; border: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .receipt-img-frame img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    @page { size: A4 portrait; margin: 10mm; }
+    @media print {
+      body { background: #fff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .toolbar { display: none; }
+      .report-sheet { max-width: none; min-height: 277mm; margin: 0; padding: 4mm; border: none; box-shadow: none; page-break-after: always; break-after: page; }
+      .report-sheet:last-child { page-break-after: auto; break-after: auto; }
+      .avoid-break { page-break-inside: avoid; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+  ${reportHtml}
+</body>
+</html>`;
+
+      const blob = new Blob([doc], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeRef}_compiled_claim.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showExportStatus('Downloaded standalone HTML report. Open it in any browser to view or print.');
+    }
+
+    // =========================================================
+    // PURE-JS DIRECT PDF GENERATOR (ZERO EXTERNAL LIBRARIES)
+    // =========================================================
+    function showExportStatus(msg) {
+      const box = document.getElementById('export-status');
+      const txt = document.getElementById('export-status-text');
+      txt.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function loadImageAsync(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    function wrapCanvasText(ctx, text, maxWidth) {
+      const words = String(text || '').split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      const lines = [];
+      let line = words[0];
+      for (let i = 1; i < words.length; i++) {
+        const test = line + ' ' + words[i];
+        if (ctx.measureText(test).width <= maxWidth) {
+          line = test;
+        } else {
+          lines.push(line);
+          line = words[i];
+        }
+      }
+      lines.push(line);
+      return lines;
+    }
+
+    function drawRoundedRect(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+    }
+
+    function dataUrlToUint8Array(dataUrl) {
+      const base64 = dataUrl.split(',')[1];
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function buildPdfFromJpegs(jpegPages, imgW, imgH) {
+      const enc = new TextEncoder();
+      const chunks = [];
+      let offset = 0;
+      const offsets = [0];
+
+      function pushStr(s) {
+        const b = enc.encode(s);
+        chunks.push(b);
+        offset += b.length;
+      }
+      function pushBytes(b) {
+        chunks.push(b);
+        offset += b.length;
+      }
+
+      pushStr('%PDF-1.4\n');
+      pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+      const n = jpegPages.length;
+      const pageObjIds = [];
+      for (let i = 0; i < n; i++) pageObjIds.push(5 + i * 3);
+
+      offsets[1] = offset;
+      pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+      offsets[2] = offset;
+      pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map(id => id + ' 0 R').join(' ')}] /Count ${n} >>\nendobj\n`);
+
+      const pw = 595.28;
+      const ph = 841.89;
+
+      for (let i = 0; i < n; i++) {
+        const imgBytes = jpegPages[i];
+        const imgId = 3 + i * 3;
+        const cntId = 4 + i * 3;
+        const pgId = 5 + i * 3;
+
+        offsets[imgId] = offset;
+        pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+        pushBytes(imgBytes);
+        pushStr('\nendstream\nendobj\n');
+
+        const contentStr = `q\n${pw} 0 0 ${ph} 0 0 cm\n/Im0 Do\nQ\n`;
+        offsets[cntId] = offset;
+        pushStr(`${cntId} 0 obj\n<< /Length ${contentStr.length} >>\nstream\n${contentStr}endstream\nendobj\n`);
+
+        offsets[pgId] = offset;
+        pushStr(`${pgId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cntId} 0 R >>\nendobj\n`);
+      }
+
+      const totalObjs = 2 + n * 3;
+      const xrefOffset = offset;
+      pushStr(`xref\n0 ${totalObjs + 1}\n`);
+      pushStr('0000000000 65535 f \n');
+      for (let id = 1; id <= totalObjs; id++) {
+        pushStr(String(offsets[id]).padStart(10, '0') + ' 00000 n \n');
+      }
+
+      pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+      const out = new Uint8Array(offset);
+      let pos = 0;
+      for (const c of chunks) {
+        out.set(c, pos);
+        pos += c.length;
+      }
+      return out;
+    }
+
+    async function downloadCompiledPDF() {
+      const btn = document.getElementById('download-pdf-btn');
+      const labelEl = document.getElementById('download-pdf-label');
+      btn.disabled = true;
+      labelEl.textContent = 'Generating PDF...';
+
+      try {
+        const W = 1240;
+        const H = 1754;
+        const M = 76; // margin
+        const CW = W - M * 2;
+        const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
+        const showSignatures = document.getElementById('toggle-signatures').checked;
+        const total = getTotalAmount();
+        const receiptEntries = getReceiptEntries();
+        const receiptPageCount = receiptEntries.length ? Math.ceil(receiptEntries.length / perPage) : 0;
+        const totalPages = 1 + receiptPageCount;
+
+        const labelToPages = {};
+        receiptEntries.forEach((entry, idx) => {
+          const pNum = 2 + Math.floor(idx / perPage);
+          if (!labelToPages[entry.label]) labelToPages[entry.label] = new Set();
+          labelToPages[entry.label].add(pNum);
+        });
+
+        const pageCanvases = [];
+
+        // ---- PAGE 1: SUMMARY SHEET ----
+        const c1 = document.createElement('canvas');
+        c1.width = W;
+        c1.height = H;
+        const ctx = c1.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        let y = M;
+
+        // Top Header
+        ctx.fillStyle = '#4b5563';
+        ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
+        ctx.fillText('REIMBURSEMENT CLAIM SUMMARY', M, y + 16);
+
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+        const titleLines = wrapCanvasText(ctx, state.meta.title || 'Site Expense Reimbursement Claim', CW - 290);
+        titleLines.slice(0, 2).forEach((ln, idx) => {
+          ctx.fillText(ln, M, y + 54 + idx * 38);
+        });
+
+        // Total Box on Top Right
+        const boxW = 265;
+        const boxH = 82;
+        drawRoundedRect(ctx, W - M - boxW, y, boxW, boxH, 10, '#f3f4f6', '#d1d5db');
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#4b5563';
+        ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+        ctx.fillText('TOTAL OVERALL CLAIM', W - M - 18, y + 28);
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText(formatRM(total), W - M - 18, y + 64);
+        ctx.textAlign = 'left';
+
+        y += Math.max(98, 60 + titleLines.slice(0, 2).length * 38);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(M, y, CW, 3);
+        y += 22;
+
+        // Metadata Box
+        drawRoundedRect(ctx, M, y, CW, 88, 8, '#f9fafb', '#e5e7eb');
+        ctx.font = '18px system-ui, -apple-system, sans-serif';
+        const midX = M + CW / 2 + 12;
+        const drawMetaPair = (label, val, x, yy, mono) => {
+          ctx.fillStyle = '#6b7280';
+          ctx.font = '18px system-ui, -apple-system, sans-serif';
+          ctx.fillText(label, x, yy);
+          const lw = ctx.measureText(label + ' ').width;
+          ctx.fillStyle = '#111827';
+          ctx.font = mono ? 'bold 18px monospace' : 'bold 18px system-ui, -apple-system, sans-serif';
+          ctx.fillText(val || '—', x + lw, yy);
+        };
+        drawMetaPair('Claimant:', state.meta.claimant, M + 18, y + 34, false);
+        drawMetaPair('Reference No.:', state.meta.ref, midX, y + 34, true);
+        drawMetaPair('Project / Site:', state.meta.project, M + 18, y + 68, false);
+        drawMetaPair('Claim Date:', state.meta.date, midX, y + 68, true);
+
+        y += 116;
+
+        // Table Columns
+        const colLabel = M;
+        const colDate = M + 100;
+        const colItem = M + 235;
+        const colRef = W - M - 265;
+        const colAmt = W - M - 14;
+        const itemMaxW = colRef - colItem - 24;
+
+        // Table Header
+        ctx.fillStyle = '#f3f4f6';
+        ctx.fillRect(M, y, CW, 44);
+        ctx.fillStyle = '#d1d5db';
+        ctx.fillRect(M, y, CW, 1.5);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(M, y + 43, CW, 2.5);
+
+        ctx.fillStyle = '#374151';
+        ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
+        ctx.fillText('LABEL', colLabel + 10, y + 28);
+        ctx.fillText('DATE', colDate, y + 28);
+        ctx.fillText('CLAIM ITEM & DESCRIPTION', colItem, y + 28);
+        ctx.textAlign = 'center';
+        ctx.fillText('RECEIPT', colRef + 45, y + 28);
+        ctx.textAlign = 'right';
+        ctx.fillText('AMOUNT (RM)', colAmt, y + 28);
+        ctx.textAlign = 'left';
+
+        y += 46;
+
+        // Table Rows
+        const footerReserve = showSignatures ? 255 : 95;
+        const maxTableY = H - M - footerReserve;
+
+        if (!state.claims.length) {
+          ctx.fillStyle = '#6b7280';
+          ctx.font = '20px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('No claims added yet.', W / 2, y + 60);
+          ctx.textAlign = 'left';
+          y += 100;
+        } else {
+          state.claims.forEach((claim, idx) => {
+            if (y > maxTableY - 70) return; // keep summary clean on page 1
+            const label = formatLabel(idx);
+            const pagesArr = labelToPages[label] ? Array.from(labelToPages[label]) : [];
+            const pageRef = claim.receipts && claim.receipts.length ? `Pg ${pagesArr.join(', ')}` : 'No img';
+
+            ctx.font = 'bold 19px system-ui, -apple-system, sans-serif';
+            const tLines = wrapCanvasText(ctx, claim.title, itemMaxW).slice(0, 2);
+            const subText = claim.category + (claim.description ? ' — ' + claim.description : '');
+            ctx.font = '16px system-ui, -apple-system, sans-serif';
+            const dLines = wrapCanvasText(ctx, subText, itemMaxW).slice(0, 2);
+
+            const rowH = Math.max(58, 22 + tLines.length * 24 + dLines.length * 20);
+
+            // Label badge
+            drawRoundedRect(ctx, colLabel + 8, y + 14, 72, 30, 6, '#111827', null);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 16px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, colLabel + 44, y + 34);
+            ctx.textAlign = 'left';
+
+            // Date
+            ctx.fillStyle = '#4b5563';
+            ctx.font = '17px monospace';
+            ctx.fillText(claim.date || '-', colDate, y + 34);
+
+            // Title + Desc
+            ctx.fillStyle = '#111827';
+            ctx.font = 'bold 19px system-ui, -apple-system, sans-serif';
+            tLines.forEach((ln, li) => ctx.fillText(ln, colItem, y + 32 + li * 24));
+
+            ctx.fillStyle = '#6b7280';
+            ctx.font = '16px system-ui, -apple-system, sans-serif';
+            dLines.forEach((ln, li) => ctx.fillText(ln, colItem, y + 32 + tLines.length * 24 + li * 20));
+
+            // Ref
+            ctx.fillStyle = '#4b5563';
+            ctx.font = '16px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(pageRef, colRef + 45, y + 34);
+
+            // Amount
+            ctx.fillStyle = '#111827';
+            ctx.font = 'bold 19px monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(formatRM(claim.amount), colAmt, y + 34);
+            ctx.textAlign = 'left';
+
+            y += rowH;
+            ctx.fillStyle = '#e5e7eb';
+            ctx.fillRect(M, y, CW, 1.5);
+          });
+        }
+
+        // Grand Total Row
+        ctx.fillStyle = '#f9fafb';
+        ctx.fillRect(M, y, CW, 54);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(M, y, CW, 2.5);
+        ctx.fillRect(M, y + 52, CW, 2.5);
+
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`TOTAL OVERALL CLAIM (${state.claims.length} ${state.claims.length === 1 ? 'ITEM' : 'ITEMS'})`, colRef + 70, y + 34);
+        ctx.font = 'bold 22px monospace';
+        ctx.fillText(formatRM(total), colAmt, y + 34);
+        ctx.textAlign = 'left';
+        y += 74;
+
+        // Category Subtotals
+        const catTotals = {};
+        state.claims.forEach(c => {
+          catTotals[c.category] = (catTotals[c.category] || 0) + (Number(c.amount) || 0);
+        });
+        let pillX = M;
+        let pillY = y;
+        Object.entries(catTotals).forEach(([cat, amt]) => {
+          const text = `${cat}: ${formatRM(amt)}`;
+          ctx.font = '15px system-ui, -apple-system, sans-serif';
+          const pw = ctx.measureText(text).width + 24;
+          if (pillX + pw > W - M) {
+            pillX = M;
+            pillY += 36;
+          }
+          drawRoundedRect(ctx, pillX, pillY, pw, 28, 6, '#f3f4f6', '#e5e7eb');
+          ctx.fillStyle = '#374151';
+          ctx.fillText(text, pillX + 12, pillY + 19);
+          pillX += pw + 10;
+        });
+
+        // Signature Block at bottom of Page 1
+        if (showSignatures) {
+          const sigY = H - M - 190;
+          ctx.fillStyle = '#e5e7eb';
+          ctx.fillRect(M, sigY - 22, CW, 1.5);
+          const colW = (CW - 60) / 3;
+          const sigCols = [
+            ['PREPARED BY (CLAIMANT)', state.meta.claimant || '________________________', state.meta.date || '____________'],
+            ['VERIFIED BY (PM / SITE LEAD)', '________________________', '____________'],
+            ['APPROVED BY (FINANCE)', '________________________', '____________']
+          ];
+          sigCols.forEach(([heading, name, dt], i) => {
+            const sx = M + i * (colW + 30);
+            ctx.fillStyle = '#6b7280';
+            ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+            ctx.fillText(heading, sx, sigY);
+            ctx.fillStyle = '#9ca3af';
+            ctx.fillRect(sx, sigY + 72, colW, 1.5);
+            ctx.fillStyle = '#374151';
+            ctx.font = '16px system-ui, -apple-system, sans-serif';
+            ctx.fillText('Name: ' + name, sx, sigY + 98);
+            ctx.fillStyle = '#6b7280';
+            ctx.fillText('Date: ' + dt, sx, sigY + 122);
+          });
+        }
+
+        // Page 1 Footer
+        const footY = H - M + 12;
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(M, footY - 28, CW, 1.5);
+        ctx.fillStyle = '#6b7280';
+        ctx.font = '16px system-ui, -apple-system, sans-serif';
+        ctx.fillText(`${state.meta.ref || 'Claim Summary'}  •  ${state.meta.project || 'Site Reimbursement'}`, M, footY);
+        ctx.textAlign = 'right';
+        ctx.fillText(`Page 1 of ${totalPages}`, W - M, footY);
+        ctx.textAlign = 'left';
+
+        pageCanvases.push(c1);
+
+        // ---- PAGE 2+: LABELED RECEIPT PAGES ----
+        for (let i = 0; i < receiptEntries.length; i += perPage) {
+          const chunk = receiptEntries.slice(i, i + perPage);
+          const pageNum = 2 + Math.floor(i / perPage);
+
+          const cp = document.createElement('canvas');
+          cp.width = W;
+          cp.height = H;
+          const pctx = cp.getContext('2d');
+          pctx.fillStyle = '#ffffff';
+          pctx.fillRect(0, 0, W, H);
+
+          // Page Header
+          let py = M;
+          pctx.fillStyle = '#111827';
+          pctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+          pctx.fillText('ATTACHED RECEIPTS', M, py + 20);
+          pctx.fillStyle = '#6b7280';
+          pctx.font = '17px system-ui, -apple-system, sans-serif';
+          pctx.fillText('Match labels with Page 1 Summary', M + 225, py + 20);
+          pctx.textAlign = 'right';
+          pctx.fillStyle = '#4b5563';
+          pctx.font = '17px monospace';
+          pctx.fillText(state.meta.ref || '', W - M, py + 20);
+          pctx.textAlign = 'left';
+
+          py += 34;
+          pctx.fillStyle = '#111827';
+          pctx.fillRect(M, py, CW, 3);
+          py += 24;
+
+          const availH = H - M - 48 - py;
+          const gap = 24;
+          const cardH = perPage === 1 ? availH : Math.floor((availH - gap) / 2);
+
+          for (let ci = 0; ci < chunk.length; ci++) {
+            const entry = chunk[ci];
+            const cy = py + ci * (cardH + gap);
+
+            // Card Outer Border
+            drawRoundedRect(pctx, M, cy, CW, cardH, 10, '#ffffff', '#d1d5db');
+
+            // Card Header Bar
+            const headerH = 74;
+            pctx.fillStyle = '#f3f4f6';
+            pctx.fillRect(M + 1, cy + 1, CW - 2, headerH);
+            pctx.fillStyle = '#d1d5db';
+            pctx.fillRect(M, cy + headerH, CW, 1.5);
+
+            // Label Badge
+            pctx.font = 'bold 18px monospace';
+            const badgeW = Math.max(82, pctx.measureText(entry.subLabel).width + 24);
+            drawRoundedRect(pctx, M + 16, cy + 20, badgeW, 34, 6, '#111827', null);
+            pctx.fillStyle = '#ffffff';
+            pctx.textAlign = 'center';
+            pctx.fillText(entry.subLabel, M + 16 + badgeW / 2, cy + 43);
+            pctx.textAlign = 'left';
+
+            // Title & Meta
+            const textX = M + 16 + badgeW + 16;
+            pctx.fillStyle = '#111827';
+            pctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+            const maxTitleW = CW - (badgeW + 250);
+            let titleStr = entry.claim.title || '';
+            while (titleStr.length > 3 && pctx.measureText(titleStr).width > maxTitleW) {
+              titleStr = titleStr.slice(0, -2) + '…';
+            }
+            pctx.fillText(titleStr, textX, cy + 34);
+            pctx.fillStyle = '#4b5563';
+            pctx.font = '16px system-ui, -apple-system, sans-serif';
+            pctx.fillText(`${entry.claim.category}  •  ${entry.claim.date || '-'}`, textX, cy + 58);
+
+            // Claimed RM Amount on Right
+            pctx.textAlign = 'right';
+            pctx.fillStyle = '#6b7280';
+            pctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+            pctx.fillText('CLAIMED', W - M - 18, cy + 28);
+            pctx.fillStyle = '#111827';
+            pctx.font = 'bold 22px monospace';
+            pctx.fillText(formatRM(entry.claim.amount), W - M - 18, cy + 56);
+            pctx.textAlign = 'left';
+
+            let imgTop = cy + headerH + 2;
+            if (entry.claim.description) {
+              const noteH = 34;
+              pctx.fillStyle = '#fafafa';
+              pctx.fillRect(M + 1, imgTop, CW - 2, noteH);
+              pctx.fillStyle = '#e5e7eb';
+              pctx.fillRect(M, imgTop + noteH, CW, 1);
+              pctx.fillStyle = '#4b5563';
+              pctx.font = '15px system-ui, -apple-system, sans-serif';
+              let noteStr = 'Note: ' + entry.claim.description;
+              while (noteStr.length > 10 && pctx.measureText(noteStr).width > CW - 36) {
+                noteStr = noteStr.slice(0, -2) + '…';
+              }
+              pctx.fillText(noteStr, M + 18, imgTop + 22);
+              imgTop += noteH + 2;
+            }
+
+            // Image Frame
+            const imgAreaX = M + 14;
+            const imgAreaY = imgTop + 12;
+            const imgAreaW = CW - 28;
+            const imgAreaH = (cy + cardH) - imgAreaY - 14;
+
+            pctx.fillStyle = '#f9fafb';
+            pctx.fillRect(imgAreaX, imgAreaY, imgAreaW, imgAreaH);
+
+            if (entry.src) {
+              const imgObj = await loadImageAsync(entry.src);
+              if (imgObj) {
+                const scale = Math.min(imgAreaW / imgObj.width, imgAreaH / imgObj.height);
+                const dw = imgObj.width * scale;
+                const dh = imgObj.height * scale;
+                const dx = imgAreaX + (imgAreaW - dw) / 2;
+                const dy = imgAreaY + (imgAreaH - dh) / 2;
+                pctx.drawImage(imgObj, dx, dy, dw, dh);
+              }
+            } else {
+              pctx.fillStyle = '#9ca3af';
+              pctx.font = '18px system-ui, -apple-system, sans-serif';
+              pctx.textAlign = 'center';
+              pctx.fillText(`No receipt image attached for ${entry.label}`, imgAreaX + imgAreaW / 2, imgAreaY + imgAreaH / 2);
+              pctx.textAlign = 'left';
+            }
+          }
+
+          // Receipt Page Footer
+          pctx.fillStyle = '#e5e7eb';
+          pctx.fillRect(M, footY - 28, CW, 1.5);
+          pctx.fillStyle = '#6b7280';
+          pctx.font = '16px system-ui, -apple-system, sans-serif';
+          pctx.fillText(state.meta.title || 'Site Expense Reimbursement Claim', M, footY);
+          pctx.textAlign = 'right';
+          pctx.fillText(`Page ${pageNum} of ${totalPages}`, W - M, footY);
+          pctx.textAlign = 'left';
+
+          pageCanvases.push(cp);
+        }
+
+        // Convert pages to JPEG bytes & assemble PDF
+        const jpegBytesList = pageCanvases.map(cv => dataUrlToUint8Array(cv.toDataURL('image/jpeg', 0.90)));
+        const pdfBytes = buildPdfFromJpegs(jpegBytesList, W, H);
+        const safeRef = (state.meta.ref || 'claim-report').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeRef}_compiled_claim.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+        showExportStatus(`Generated ${totalPages}-page PDF (${safeRef}_compiled_claim.pdf). Ready to submit for reimbursement!`);
+      } catch (err) {
+        console.error('PDF generation failed:', err);
+        showExportStatus('Could not generate PDF: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        labelEl.textContent = 'Download PDF';
+      }
+    }
+
+    // =========================================================
+    // TAB SWITCHING & LIGHTBOX
+    // =========================================================
+    function switchTab(tab) {
+      activeTab = tab;
+      const buildView = document.getElementById('view-build');
+      const outputView = document.getElementById('view-output');
+      const tabBuild = document.getElementById('tab-build');
+      const tabOutput = document.getElementById('tab-output');
+
+      if (tab === 'build') {
+        buildView.classList.remove('hidden');
+        outputView.classList.add('hidden');
+        tabBuild.className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)]';
+        tabOutput.className = 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      } else {
+        buildView.classList.add('hidden');
+        outputView.classList.remove('hidden');
+        tabOutput.className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)]';
+        tabBuild.className = 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+        renderReport();
+      }
+    }
+
+    function openLightbox(src, caption) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-caption').textContent = caption;
+      document.getElementById('lightbox-modal').classList.remove('hidden');
+    }
+
+    function openDraftLightbox(idx) {
+      if (!draftReceipts[idx]) return;
+      openLightbox(draftReceipts[idx], `Draft Receipt #${idx + 1}`);
+    }
+
+    function openClaimLightbox(idx) {
+      const claim = state.claims[idx];
+      if (!claim || !claim.receipts || !claim.receipts.length) return;
+      openLightbox(claim.receipts[0], `${formatLabel(idx)} — ${claim.title} (${formatRM(claim.amount)})`);
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightbox-modal').classList.add('hidden');
+      document.getElementById('lightbox-img').src = '';
+    }
+
+    // =========================================================
+    // SAMPLE RECEIPT GENERATOR (CRISP THERMAL RECEIPTS VIA CANVAS)
+    // =========================================================
+    function generateThermalReceipt(shopName, address, dateStr, receiptNo, items, totalAmt) {
+      const w = 440;
+      const lineH = 26;
+      const h = 250 + items.length * lineH;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      // Paper background
+      ctx.fillStyle = '#fcfbf7';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#d1d5db';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, w - 2, h - 2);
+
+      // Header
+      ctx.fillStyle = '#111827';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(shopName, w / 2, 38);
+      ctx.font = '12px monospace';
+      ctx.fillStyle = '#4b5563';
+      ctx.fillText(address, w / 2, 58);
+      ctx.fillText('OFFICIAL CASH RECEIPT', w / 2, 78);
+
+      // Divider
+      ctx.strokeStyle = '#9ca3af';
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(24, 94);
+      ctx.lineTo(w - 24, 94);
+      ctx.stroke();
+
+      // Meta
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#374151';
+      ctx.font = '13px monospace';
+      ctx.fillText('Date: ' + dateStr, 26, 118);
+      ctx.textAlign = 'right';
+      ctx.fillText('No: ' + receiptNo, w - 26, 118);
+
+      ctx.beginPath();
+      ctx.moveTo(24, 132);
+      ctx.lineTo(w - 24, 132);
+      ctx.stroke();
+
+      // Items
+      let y = 158;
+      ctx.fillStyle = '#111827';
+      items.forEach(([desc, price]) => {
+        ctx.textAlign = 'left';
+        ctx.font = '13px monospace';
+        ctx.fillText(desc, 26, y);
+        ctx.textAlign = 'right';
+        ctx.fillText(price.toFixed(2), w - 26, y);
+        y += lineH;
+      });
+
+      // Total
+      y += 6;
+      ctx.beginPath();
+      ctx.moveTo(24, y);
+      ctx.lineTo(w - 24, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      y += 28;
+      ctx.font = 'bold 17px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('TOTAL (RM)', 26, y);
+      ctx.textAlign = 'right';
+      ctx.fillText('RM ' + totalAmt.toFixed(2), w - 26, y);
+
+      y += 28;
+      ctx.textAlign = 'center';
+      ctx.font = '12px monospace';
+      ctx.fillStyle = '#6b7280';
+      ctx.fillText('PAID BY CASH — THANK YOU', w / 2, y);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function loadSampleClaims() {
+      const d = todayISO();
+      state.meta.claimant = state.meta.claimant || 'Ahmad Faizal (Site Engineer)';
+      state.meta.project = state.meta.project || 'Residensi Timur — Block B Civil Works';
+      state.meta.date = state.meta.date || d;
+      state.meta.ref = state.meta.ref || 'CLM-2026-014';
+
+      state.claims = [
+        {
+          id: 'sample_1',
+          title: 'PVC Pipes (50mm), Elbows & Solvent Cement',
+          category: 'Materials',
+          date: d,
+          amount: 184.50,
+          description: 'Urgent drainage rerouting at Zone B2 — purchased from Seng Huat Hardware.',
+          receipts: [
+            generateThermalReceipt(
+              'SENG HUAT HARDWARE SDN BHD',
+              'No. 14, Jalan Industri 2, Shah Alam',
+              d, 'INV-8821',
+              [
+                ['4x PVC Pipe 50mm Class D', 96.00],
+                ['10x PVC Elbow 90deg 50mm', 42.50],
+                ['2x PVC Solvent Cement 500g', 46.00]
+              ],
+              184.50
+            )
+          ]
+        },
+        {
+          id: 'sample_2',
+          title: 'Bosch SDS-Plus Masonry Drill Bit Set',
+          category: 'Tools',
+          date: d,
+          amount: 125.00,
+          description: 'Replacement concrete drill bits for anchor bolt installation.',
+          receipts: [
+            generateThermalReceipt(
+              'MEGA TOOLS & MACHINERY',
+              'Lot 8, Pusat Perniagaan Subang',
+              d, 'CS-4092',
+              [
+                ['1x Bosch SDS-Plus 7pc Set', 112.00],
+                ['1x Heavy Duty Tape 5m', 13.00]
+              ],
+              125.00
+            )
+          ]
+        },
+        {
+          id: 'sample_3',
+          title: 'Site Crew Lunch & Mineral Water (6 pax)',
+          category: 'Food & Refreshments',
+          date: d,
+          amount: 78.00,
+          description: 'Overtime concreting work lunch pack for 6 site workers.',
+          receipts: [
+            generateThermalReceipt(
+              'RESTORAN SELAMAT MAJU',
+              'No. 22, Jalan Utama, Puchong',
+              d, 'R-1104',
+              [
+                ['6x Nasi Campur Ayam + Sayur', 60.00],
+                ['1x Carton Mineral Water 500ml', 18.00]
+              ],
+              78.00
+            )
+          ]
+        }
+      ];
+
+      bindMetaInputs();
+      saveState();
+      renderAll();
+    }
+
+    function renderAll() {
+      renderClaimsList();
+      if (activeTab === 'output') renderReport();
+    }
+
+    // =========================================================
+    // INIT
+    // =========================================================
+    loadState();
+    bindMetaInputs();
+    switchTab('build');
+    renderAll();
+  </script>
+</body>
+</html>
