@@ -19,6 +19,8 @@
       --secondary-foreground: #1e293b;
       --link: #2563eb;
       --error: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -35,6 +37,8 @@
         --secondary-foreground: #e2e8f0;
         --link: #60a5fa;
         --error: #f87171;
+        --success: #4ade80;
+        --warning: #fbbf24;
       }
     }
 
@@ -150,20 +154,29 @@
         </div>
         <div class="min-w-0">
           <h1 class="text-base font-semibold tracking-tight truncate">Site Claim Compiler</h1>
-          <p class="text-xs text-[var(--muted-foreground)] truncate">Compile claims, label receipts &amp; generate reimbursement sheets</p>
+          <div class="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+            <span id="header-active-ref" class="font-mono truncate">CLM-2026-001</span>
+            <span>&bull;</span>
+            <span id="save-indicator" class="truncate">Saved locally</span>
+          </div>
         </div>
       </div>
 
       <!-- View Switcher -->
-      <div class="flex items-center gap-1 p-1 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+      <div class="flex items-center gap-1 p-1 rounded-lg bg-[var(--card)] border border-[var(--border)] overflow-x-auto max-w-full">
+        <button id="tab-drafts" type="button" onclick="switchTab('drafts')"
+          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
+          <span>My Drafts</span>
+          <span id="badge-drafts" class="px-1.5 py-0.5 rounded-full text-xs font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)]">1</span>
+        </button>
         <button id="tab-build" type="button" onclick="switchTab('build')"
-          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5">
-          <span>1. Build Claims</span>
+          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
+          <span>Build Claims</span>
           <span id="badge-count" class="px-1.5 py-0.5 rounded-full text-xs font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)]">0</span>
         </button>
         <button id="tab-output" type="button" onclick="switchTab('output')"
-          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5">
-          <span>2. Compiled Output</span>
+          class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
+          <span>Compiled Output</span>
           <span id="badge-pages" class="px-1.5 py-0.5 rounded-full text-xs font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)]">1 pg</span>
         </button>
       </div>
@@ -171,7 +184,7 @@
       <!-- Running Total Pill -->
       <div class="hidden sm:flex items-center gap-3">
         <div class="text-right">
-          <div class="text-xs text-[var(--muted-foreground)]">Total Claim</div>
+          <div class="text-xs text-[var(--muted-foreground)]">Active Draft Total</div>
           <div id="header-total" class="text-sm font-bold font-mono tabular-nums">RM 0.00</div>
         </div>
       </div>
@@ -180,6 +193,81 @@
 
   <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5">
 
+    <!-- Global Notification Banner -->
+    <div id="global-toast" class="no-print hidden mb-4 px-4 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs flex items-center justify-between gap-2">
+      <span id="global-toast-text"></span>
+      <button type="button" onclick="document.getElementById('global-toast').classList.add('hidden')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)]">&times;</button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 0: MY DRAFTS (MULTI-DRAFT MANAGER)                   -->
+    <!-- ========================================================= -->
+    <section id="view-drafts" class="no-print hidden space-y-5">
+
+      <!-- Summary Stat Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">Drafts (In Progress)</div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <div id="stat-draft-rm" class="text-lg font-bold font-mono tabular-nums">RM 0.00</div>
+            <span id="stat-draft-count" class="text-xs text-[var(--muted-foreground)]">0 sheets</span>
+          </div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">Submitted (Pending Payment)</div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <div id="stat-submitted-rm" class="text-lg font-bold font-mono tabular-nums text-[var(--warning)]">RM 0.00</div>
+            <span id="stat-submitted-count" class="text-xs text-[var(--muted-foreground)]">0 sheets</span>
+          </div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">Reimbursed (Paid)</div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <div id="stat-reimbursed-rm" class="text-lg font-bold font-mono tabular-nums text-[var(--success)]">RM 0.00</div>
+            <span id="stat-reimbursed-count" class="text-xs text-[var(--muted-foreground)]">0 sheets</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls Bar -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="createNewDraft(true)"
+              class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+              + New Claim Draft
+            </button>
+            <input id="draft-search" type="search" placeholder="Search title, site, ref no..." oninput="renderDraftsList()"
+              class="w-56 max-w-full px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="handleImportJson(event)" />
+            <button type="button" onclick="document.getElementById('import-json-input').click()"
+              class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+              Import (.json)
+            </button>
+            <button type="button" onclick="exportAllDraftsJson()"
+              class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+              Backup All (.json)
+            </button>
+          </div>
+        </div>
+
+        <!-- Status Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--card-border)]">
+          <span class="text-xs text-[var(--muted-foreground)] mr-1">Filter:</span>
+          <button type="button" data-filter="all" onclick="setDraftFilter('all')" class="draft-filter-btn px-2.5 py-1 rounded-md text-xs font-medium transition-colors">All</button>
+          <button type="button" data-filter="draft" onclick="setDraftFilter('draft')" class="draft-filter-btn px-2.5 py-1 rounded-md text-xs font-medium transition-colors">Draft</button>
+          <button type="button" data-filter="submitted" onclick="setDraftFilter('submitted')" class="draft-filter-btn px-2.5 py-1 rounded-md text-xs font-medium transition-colors">Submitted</button>
+          <button type="button" data-filter="reimbursed" onclick="setDraftFilter('reimbursed')" class="draft-filter-btn px-2.5 py-1 rounded-md text-xs font-medium transition-colors">Reimbursed</button>
+        </div>
+      </div>
+
+      <!-- Drafts Cards Container -->
+      <div id="drafts-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
     <!-- ========================================================= -->
     <!-- VIEW 1: BUILD CLAIMS                                      -->
     <!-- ========================================================= -->
@@ -187,15 +275,27 @@
 
       <!-- Claim Sheet Details Card -->
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
-        <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
             <h2 class="text-sm font-semibold">Claim Sheet Details</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Shown in the Page 1 summary header for finance reimbursement</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Auto-saved to your browser's local database (IndexedDB)</p>
           </div>
-          <button id="toggle-meta-btn" type="button" onclick="toggleMetaFields()"
-            class="text-xs text-[var(--link)] hover:underline sm:hidden">
-            Hide
-          </button>
+          <div class="flex items-center gap-2">
+            <select id="meta-status" onchange="handleActiveStatusChange(this.value)"
+              class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+              <option value="draft">Status: Draft</option>
+              <option value="submitted">Status: Submitted</option>
+              <option value="reimbursed">Status: Reimbursed</option>
+            </select>
+            <button type="button" onclick="createNewDraft(true)"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
+              + New Draft
+            </button>
+            <button id="toggle-meta-btn" type="button" onclick="toggleMetaFields()"
+              class="text-xs text-[var(--link)] hover:underline sm:hidden">
+              Hide
+            </button>
+          </div>
         </div>
         <div id="meta-fields-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div class="lg:col-span-2">
@@ -326,13 +426,17 @@
               <p class="text-xs text-[var(--muted-foreground)]">Each item is automatically labeled for cross-checking with receipts</p>
             </div>
             <div class="flex items-center gap-2">
+              <button type="button" onclick="exportSingleDraftJson(activeDraftId)"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors" title="Export this draft as JSON">
+                Export Draft
+              </button>
               <button type="button" onclick="loadSampleClaims()"
                 class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
-                Load Sample Data
+                Load Sample
               </button>
               <button id="clear-all-btn" type="button" onclick="clearAllClaims()"
                 class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--error)] border border-[var(--border)] hover:bg-[var(--background)] transition-colors">
-                Clear All
+                Clear Items
               </button>
             </div>
           </div>
@@ -345,7 +449,7 @@
               </svg>
             </div>
             <div>
-              <p class="text-sm font-medium">No claims added yet</p>
+              <p class="text-sm font-medium">No claims in this draft yet</p>
               <p class="text-xs text-[var(--muted-foreground)] mt-1 max-w-sm mx-auto">
                 Add your first site expense on the left, or load sample site engineer claims to preview the compiled reimbursement report.
               </p>
@@ -454,25 +558,89 @@
 
   <script>
     // =========================================================
-    // STATE & PERSISTENCE
+    // INDEXEDDB MULTI-DRAFT PERSISTENCE LAYER
     // =========================================================
-    const STORAGE_KEY = 'site_claim_compiler_v1';
+    const LEGACY_STORAGE_KEY = 'site_claim_compiler_v1';
+    const DB_NAME = 'SiteClaimCompilerDB';
+    const DB_VERSION = 1;
+    const STORE_DRAFTS = 'drafts';
+    const STORE_PREFS = 'prefs';
 
-    let state = {
-      meta: {
-        title: 'Site Expense Reimbursement Claim',
-        claimant: '',
-        project: '',
-        date: todayISO(),
-        ref: 'CLM-' + new Date().getFullYear() + '-001'
-      },
-      claims: [] // { id, title, category, date, amount, description, receipts: [dataUrl, ...] }
-    };
+    let db = null;
+    let drafts = [];          // All saved draft objects in memory (synced with IndexedDB)
+    let activeDraftId = null; // Currently open draft ID
+    let lastClaimant = '';    // Remembered claimant name for new drafts
+    let draftFilter = 'all';  // 'all' | 'draft' | 'submitted' | 'reimbursed'
 
-    let draftReceipts = []; // Array of dataUrls for current form
-    let editingId = null;
-    let activeTab = 'build';
+    let draftReceipts = [];   // Receipt images currently in the Add/Edit Claim form
+    let editingId = null;     // Claim item ID currently being edited
+    let activeTab = 'build';  // 'drafts' | 'build' | 'output'
+    let saveTimer = null;
 
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_DRAFTS)) {
+            database.createObjectStore(STORE_DRAFTS, { keyPath: 'id' });
+          }
+          if (!database.objectStoreNames.contains(STORE_PREFS)) {
+            database.createObjectStore(STORE_PREFS, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function dbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        if (!db) return resolve([]);
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(storeName, item) {
+      return new Promise((resolve, reject) => {
+        if (!db) return resolve();
+        const tx = db.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbDelete(storeName, key) {
+      return new Promise((resolve, reject) => {
+        if (!db) return resolve();
+        const tx = db.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbGetPref(key) {
+      return new Promise((resolve) => {
+        if (!db) return resolve(null);
+        const tx = db.transaction(STORE_PREFS, 'readonly');
+        const req = tx.objectStore(STORE_PREFS).get(key);
+        req.onsuccess = () => resolve(req.result ? req.result.value : null);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    function dbSetPref(key, value) {
+      return dbPut(STORE_PREFS, { key, value });
+    }
+
+    // =========================================================
+    // HELPERS
+    // =========================================================
     function todayISO() {
       const d = new Date();
       const pad = n => String(n).padStart(2, '0');
@@ -488,6 +656,13 @@
       return 'C-' + String(index + 1).padStart(2, '0');
     }
 
+    function formatTimeAgo(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return d.toLocaleDateString('en-MY', { day: 'numeric', month: 'short' }) + ', ' +
+        d.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' });
+    }
+
     function escapeHtml(str) {
       return String(str || '')
         .replace(/&/g, '&amp;')
@@ -497,34 +672,295 @@
         .replace(/'/g, '&#39;');
     }
 
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {
-        // Quota exceeded if many huge images; fail gracefully without crashing
-        console.warn('Could not persist to localStorage:', e);
-      }
+    function showToast(msg) {
+      const box = document.getElementById('global-toast');
+      document.getElementById('global-toast-text').textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => box.classList.add('hidden'), 5000);
     }
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            state.meta = { ...state.meta, ...(parsed.meta || {}) };
-            state.claims = Array.isArray(parsed.claims) ? parsed.claims : [];
-          }
+    function getActiveDraft() {
+      return drafts.find(d => d.id === activeDraftId) || drafts[0] || null;
+    }
+
+    function getDraftTotal(draft) {
+      if (!draft || !Array.isArray(draft.claims)) return 0;
+      return draft.claims.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    }
+
+    function computeNextRefNo() {
+      const year = new Date().getFullYear();
+      let maxNum = 0;
+      drafts.forEach(d => {
+        const ref = (d.meta && d.meta.ref) || '';
+        const m = ref.match(/(\d+)\s*$/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxNum) maxNum = n;
         }
-      } catch (e) {
-        console.warn('Could not load saved state:', e);
+      });
+      return `CLM-${year}-${String(maxNum + 1).padStart(3, '0')}`;
+    }
+
+    function makeFreshDraft(overrides = {}) {
+      const now = Date.now();
+      return {
+        id: 'draft_' + now + '_' + Math.random().toString(36).slice(2, 7),
+        status: 'draft',
+        createdAt: now,
+        updatedAt: now,
+        meta: {
+          title: 'Site Expense Reimbursement Claim',
+          claimant: lastClaimant || '',
+          project: '',
+          date: todayISO(),
+          ref: computeNextRefNo(),
+          ...(overrides.meta || {})
+        },
+        claims: Array.isArray(overrides.claims) ? overrides.claims : []
+      };
+    }
+
+    function markSavingAndPersist(draft) {
+      if (!draft) return;
+      draft.updatedAt = Date.now();
+      if (draft.meta && draft.meta.claimant && draft.meta.claimant.trim()) {
+        lastClaimant = draft.meta.claimant.trim();
+        dbSetPref('lastClaimant', lastClaimant).catch(() => {});
       }
+      const indicator = document.getElementById('save-indicator');
+      if (indicator) indicator.textContent = 'Saving...';
+
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        try {
+          await dbPut(STORE_DRAFTS, draft);
+          if (indicator) {
+            const t = new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' });
+            indicator.textContent = `Saved ${t}`;
+          }
+        } catch (err) {
+          console.error('Failed to save draft to IndexedDB:', err);
+          if (indicator) indicator.textContent = 'Save error';
+        }
+      }, 120);
+    }
+
+    // =========================================================
+    // DRAFT MANAGEMENT ACTIONS
+    // =========================================================
+    async function createNewDraft(openInBuild = true) {
+      const fresh = makeFreshDraft();
+      drafts.unshift(fresh);
+      activeDraftId = fresh.id;
+      await dbPut(STORE_DRAFTS, fresh);
+      await dbSetPref('activeDraftId', activeDraftId);
+      resetForm();
+      syncMetaInputsFromActive();
+      renderAll();
+      if (openInBuild) switchTab('build');
+      showToast(`Created new draft ${fresh.meta.ref}`);
+    }
+
+    async function openDraft(id, targetTab = 'build') {
+      const found = drafts.find(d => d.id === id);
+      if (!found) return;
+      activeDraftId = id;
+      await dbSetPref('activeDraftId', activeDraftId);
+      resetForm();
+      syncMetaInputsFromActive();
+      renderAll();
+      switchTab(targetTab);
+    }
+
+    async function duplicateDraft(id) {
+      const src = drafts.find(d => d.id === id);
+      if (!src) return;
+      const copy = JSON.parse(JSON.stringify(src));
+      const now = Date.now();
+      copy.id = 'draft_' + now + '_' + Math.random().toString(36).slice(2, 7);
+      copy.status = 'draft';
+      copy.createdAt = now;
+      copy.updatedAt = now;
+      copy.meta.ref = computeNextRefNo();
+      copy.meta.title = (copy.meta.title || 'Site Expense Claim') + ' (Copy)';
+      drafts.unshift(copy);
+      await dbPut(STORE_DRAFTS, copy);
+      renderAll();
+      showToast(`Duplicated as ${copy.meta.ref}`);
+    }
+
+    async function updateDraftStatus(id, newStatus) {
+      const d = drafts.find(item => item.id === id);
+      if (!d) return;
+      d.status = newStatus;
+      d.updatedAt = Date.now();
+      await dbPut(STORE_DRAFTS, d);
+      if (id === activeDraftId) {
+        document.getElementById('meta-status').value = newStatus;
+      }
+      renderDraftsList();
+    }
+
+    function handleActiveStatusChange(newStatus) {
+      updateDraftStatus(activeDraftId, newStatus);
+    }
+
+    async function deleteDraft(id) {
+      const target = drafts.find(d => d.id === id);
+      if (!target) return;
+      const label = target.meta.ref || target.meta.title || 'this draft';
+      if (!confirm(`Delete "${label}" and all its attached receipts?`)) return;
+
+      drafts = drafts.filter(d => d.id !== id);
+      await dbDelete(STORE_DRAFTS, id);
+
+      if (!drafts.length) {
+        const fresh = makeFreshDraft();
+        drafts.push(fresh);
+        activeDraftId = fresh.id;
+        await dbPut(STORE_DRAFTS, fresh);
+      } else if (activeDraftId === id) {
+        activeDraftId = drafts[0].id;
+      }
+      await dbSetPref('activeDraftId', activeDraftId);
+      resetForm();
+      syncMetaInputsFromActive();
+      renderAll();
+      showToast(`Deleted draft ${label}`);
+    }
+
+    function setDraftFilter(filter) {
+      draftFilter = filter;
+      renderDraftsList();
+    }
+
+    // =========================================================
+    // JSON EXPORT / IMPORT (SINGLE DRAFT & FULL BACKUP)
+    // =========================================================
+    function triggerJsonDownload(payload, filename) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    function exportSingleDraftJson(id) {
+      const draft = drafts.find(d => d.id === id);
+      if (!draft) return;
+      const safeRef = (draft.meta.ref || 'draft').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const payload = {
+        format: 'site-claim-compiler-backup',
+        version: 1,
+        type: 'single-draft',
+        exportedAt: new Date().toISOString(),
+        draft
+      };
+      triggerJsonDownload(payload, `${safeRef}_draft.json`);
+      showToast(`Exported draft ${draft.meta.ref || safeRef} (.json)`);
+    }
+
+    function exportAllDraftsJson() {
+      const payload = {
+        format: 'site-claim-compiler-backup',
+        version: 1,
+        type: 'full-backup',
+        exportedAt: new Date().toISOString(),
+        drafts
+      };
+      triggerJsonDownload(payload, `site_claims_backup_${todayISO()}.json`);
+      showToast(`Backed up all ${drafts.length} draft(s) to .json`);
+    }
+
+    function handleImportJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      event.target.value = '';
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          let incoming = [];
+          if (parsed && parsed.draft && typeof parsed.draft === 'object') {
+            incoming = [parsed.draft];
+          } else if (parsed && Array.isArray(parsed.drafts)) {
+            incoming = parsed.drafts;
+          } else if (parsed && parsed.meta && Array.isArray(parsed.claims)) {
+            // Raw single draft object
+            incoming = [parsed];
+          } else {
+            throw new Error('Unrecognized backup file format.');
+          }
+
+          let importedCount = 0;
+          const existingIds = new Set(drafts.map(d => d.id));
+          for (const raw of incoming) {
+            if (!raw || typeof raw !== 'object') continue;
+            const now = Date.now();
+            let id = raw.id || ('draft_' + now + '_' + Math.random().toString(36).slice(2, 7));
+            if (existingIds.has(id)) {
+              id = 'draft_' + now + '_' + Math.random().toString(36).slice(2, 7);
+            }
+            existingIds.add(id);
+            const normalized = {
+              id,
+              status: ['draft', 'submitted', 'reimbursed'].includes(raw.status) ? raw.status : 'draft',
+              createdAt: raw.createdAt || now,
+              updatedAt: raw.updatedAt || now,
+              meta: {
+                title: 'Site Expense Reimbursement Claim',
+                claimant: '',
+                project: '',
+                date: todayISO(),
+                ref: computeNextRefNo(),
+                ...(raw.meta || {})
+              },
+              claims: Array.isArray(raw.claims) ? raw.claims : []
+            };
+            drafts.unshift(normalized);
+            await dbPut(STORE_DRAFTS, normalized);
+            importedCount++;
+          }
+
+          if (importedCount > 0) {
+            if (importedCount === 1) {
+              activeDraftId = drafts[0].id;
+              await dbSetPref('activeDraftId', activeDraftId);
+              syncMetaInputsFromActive();
+            }
+            renderAll();
+            showToast(`Imported ${importedCount} draft${importedCount === 1 ? '' : 's'} successfully!`);
+          }
+        } catch (err) {
+          showToast('Import failed: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
     }
 
     // =========================================================
     // META INPUT BINDING
     // =========================================================
-    function bindMetaInputs() {
+    function syncMetaInputsFromActive() {
+      const draft = getActiveDraft();
+      if (!draft) return;
+      document.getElementById('meta-title').value = draft.meta.title || '';
+      document.getElementById('meta-claimant').value = draft.meta.claimant || '';
+      document.getElementById('meta-project').value = draft.meta.project || '';
+      document.getElementById('meta-date').value = draft.meta.date || todayISO();
+      document.getElementById('meta-ref').value = draft.meta.ref || '';
+      document.getElementById('meta-status').value = draft.status || 'draft';
+      document.getElementById('header-active-ref').textContent = draft.meta.ref || 'Draft';
+    }
+
+    function bindMetaInputListeners() {
       const fields = [
         ['meta-title', 'title'],
         ['meta-claimant', 'claimant'],
@@ -534,10 +970,14 @@
       ];
       fields.forEach(([id, key]) => {
         const el = document.getElementById(id);
-        el.value = state.meta[key] || '';
         el.addEventListener('input', () => {
-          state.meta[key] = el.value;
-          saveState();
+          const draft = getActiveDraft();
+          if (!draft) return;
+          draft.meta[key] = el.value;
+          if (key === 'ref') {
+            document.getElementById('header-active-ref').textContent = el.value || 'Draft';
+          }
+          markSavingAndPersist(draft);
           if (activeTab === 'output') renderReport();
         });
       });
@@ -677,10 +1117,13 @@
     }
 
     // =========================================================
-    // CRUD CLAIMS
+    // CRUD CLAIMS (WITHIN ACTIVE DRAFT)
     // =========================================================
     function handleFormSubmit(event) {
       event.preventDefault();
+      const draft = getActiveDraft();
+      if (!draft) return;
+
       const title = document.getElementById('claim-title').value.trim();
       const amount = parseFloat(document.getElementById('claim-amount').value);
       const category = document.getElementById('claim-category').value;
@@ -690,10 +1133,10 @@
       if (!title || isNaN(amount) || amount < 0) return;
 
       if (editingId) {
-        const idx = state.claims.findIndex(c => c.id === editingId);
+        const idx = draft.claims.findIndex(c => c.id === editingId);
         if (idx !== -1) {
-          state.claims[idx] = {
-            ...state.claims[idx],
+          draft.claims[idx] = {
+            ...draft.claims[idx],
             title,
             amount: Math.round(amount * 100) / 100,
             category,
@@ -704,7 +1147,7 @@
         }
         editingId = null;
       } else {
-        state.claims.push({
+        draft.claims.push({
           id: 'clm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
           title,
           amount: Math.round(amount * 100) / 100,
@@ -716,7 +1159,7 @@
       }
 
       resetForm();
-      saveState();
+      markSavingAndPersist(draft);
       renderAll();
     }
 
@@ -733,9 +1176,11 @@
     }
 
     function editClaim(id) {
-      const idx = state.claims.findIndex(c => c.id === id);
+      const draft = getActiveDraft();
+      if (!draft) return;
+      const idx = draft.claims.findIndex(c => c.id === id);
       if (idx === -1) return;
-      const item = state.claims[idx];
+      const item = draft.claims[idx];
       editingId = id;
       document.getElementById('claim-title').value = item.title;
       document.getElementById('claim-amount').value = item.amount.toFixed(2);
@@ -756,46 +1201,181 @@
     }
 
     function deleteClaim(id) {
-      state.claims = state.claims.filter(c => c.id !== id);
+      const draft = getActiveDraft();
+      if (!draft) return;
+      draft.claims = draft.claims.filter(c => c.id !== id);
       if (editingId === id) resetForm();
-      saveState();
+      markSavingAndPersist(draft);
       renderAll();
     }
 
     function moveClaim(idx, delta) {
+      const draft = getActiveDraft();
+      if (!draft) return;
       const target = idx + delta;
-      if (target < 0 || target >= state.claims.length) return;
-      const temp = state.claims[idx];
-      state.claims[idx] = state.claims[target];
-      state.claims[target] = temp;
-      saveState();
+      if (target < 0 || target >= draft.claims.length) return;
+      const temp = draft.claims[idx];
+      draft.claims[idx] = draft.claims[target];
+      draft.claims[target] = temp;
+      markSavingAndPersist(draft);
       renderAll();
     }
 
     function clearAllClaims() {
-      if (!state.claims.length) return;
-      state.claims = [];
+      const draft = getActiveDraft();
+      if (!draft || !draft.claims.length) return;
+      if (!confirm('Clear all claim items in this draft?')) return;
+      draft.claims = [];
       resetForm();
-      saveState();
+      markSavingAndPersist(draft);
       renderAll();
     }
 
     function updateFormLabelBadge() {
       if (editingId) return;
-      document.getElementById('form-label-badge').textContent = `Label: ${formatLabel(state.claims.length)}`;
+      const draft = getActiveDraft();
+      const count = draft ? draft.claims.length : 0;
+      document.getElementById('form-label-badge').textContent = `Label: ${formatLabel(count)}`;
     }
 
     // =========================================================
-    // RENDER CLAIMS LIST & TOTALS
+    // RENDER MY DRAFTS VIEW
+    // =========================================================
+    function statusBadgeHtml(status) {
+      if (status === 'reimbursed') {
+        return `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-[var(--success)]">Reimbursed</span>`;
+      }
+      if (status === 'submitted') {
+        return `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-[var(--warning)]">Submitted</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">Draft</span>`;
+    }
+
+    function renderDraftsList() {
+      document.getElementById('badge-drafts').textContent = drafts.length;
+
+      // Update summary stats
+      const stats = {
+        draft: { count: 0, rm: 0 },
+        submitted: { count: 0, rm: 0 },
+        reimbursed: { count: 0, rm: 0 }
+      };
+      drafts.forEach(d => {
+        const st = stats[d.status] ? d.status : 'draft';
+        stats[st].count++;
+        stats[st].rm += getDraftTotal(d);
+      });
+
+      document.getElementById('stat-draft-rm').textContent = formatRM(stats.draft.rm);
+      document.getElementById('stat-draft-count').textContent = `${stats.draft.count} ${stats.draft.count === 1 ? 'sheet' : 'sheets'}`;
+      document.getElementById('stat-submitted-rm').textContent = formatRM(stats.submitted.rm);
+      document.getElementById('stat-submitted-count').textContent = `${stats.submitted.count} ${stats.submitted.count === 1 ? 'sheet' : 'sheets'}`;
+      document.getElementById('stat-reimbursed-rm').textContent = formatRM(stats.reimbursed.rm);
+      document.getElementById('stat-reimbursed-count').textContent = `${stats.reimbursed.count} ${stats.reimbursed.count === 1 ? 'sheet' : 'sheets'}`;
+
+      // Highlight active filter pill
+      document.querySelectorAll('.draft-filter-btn').forEach(btn => {
+        const isCurrent = btn.getAttribute('data-filter') === draftFilter;
+        btn.className = isCurrent
+          ? 'draft-filter-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors'
+          : 'draft-filter-btn px-2.5 py-1 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:bg-[var(--background)] transition-colors';
+      });
+
+      const query = (document.getElementById('draft-search').value || '').trim().toLowerCase();
+      const sorted = [...drafts].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const filtered = sorted.filter(d => {
+        if (draftFilter !== 'all' && d.status !== draftFilter) return false;
+        if (!query) return true;
+        const hay = `${d.meta.title || ''} ${d.meta.project || ''} ${d.meta.claimant || ''} ${d.meta.ref || ''}`.toLowerCase();
+        return hay.includes(query);
+      });
+
+      const container = document.getElementById('drafts-list');
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="md:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-10 text-center space-y-2">
+            <p class="text-sm font-medium">No matching drafts found</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Try clearing the filter or create a new claim draft.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(d => {
+        const isActive = d.id === activeDraftId;
+        const total = getDraftTotal(d);
+        const receiptCount = (d.claims || []).reduce((s, c) => s + ((c.receipts && c.receipts.length) || 0), 0);
+
+        return `
+          <div class="bg-[var(--card)] border ${isActive ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]'} rounded-xl p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[var(--secondary)] text-[var(--secondary-foreground)]">${escapeHtml(d.meta.ref || 'NO-REF')}</span>
+                  ${statusBadgeHtml(d.status)}
+                  ${isActive ? `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Active</span>` : ''}
+                </div>
+                <div class="text-base font-bold font-mono tabular-nums shrink-0">${formatRM(total)}</div>
+              </div>
+
+              <h3 class="text-sm font-semibold mt-2 truncate">${escapeHtml(d.meta.title || 'Untitled Claim Sheet')}</h3>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
+                ${escapeHtml(d.meta.project || 'No project specified')}${d.meta.claimant ? ' • ' + escapeHtml(d.meta.claimant) : ''}
+              </p>
+
+              <div class="flex flex-wrap items-center gap-3 mt-2.5 text-xs text-[var(--muted-foreground)]">
+                <span>${d.claims.length} ${d.claims.length === 1 ? 'claim' : 'claims'}</span>
+                <span>&bull;</span>
+                <span>${receiptCount} ${receiptCount === 1 ? 'receipt' : 'receipts'}</span>
+                <span>&bull;</span>
+                <span>Updated ${formatTimeAgo(d.updatedAt)}</span>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="openDraft('${d.id}', 'build')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
+                  ${isActive ? 'Continue' : 'Open'}
+                </button>
+                <button type="button" onclick="openDraft('${d.id}', 'output')"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:bg-[var(--background)]">
+                  PDF / Preview
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <select onchange="updateDraftStatus('${d.id}', this.value)" title="Change status"
+                  class="px-2 py-1 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  <option value="draft" ${d.status === 'draft' ? 'selected' : ''}>Draft</option>
+                  <option value="submitted" ${d.status === 'submitted' ? 'selected' : ''}>Submitted</option>
+                  <option value="reimbursed" ${d.status === 'reimbursed' ? 'selected' : ''}>Reimbursed</option>
+                </select>
+                <button type="button" onclick="duplicateDraft('${d.id}')" title="Duplicate draft"
+                  class="px-2 py-1 rounded-md border border-[var(--border)] text-xs hover:bg-[var(--background)]">Copy</button>
+                <button type="button" onclick="exportSingleDraftJson('${d.id}')" title="Export draft (.json)"
+                  class="px-2 py-1 rounded-md border border-[var(--border)] text-xs hover:bg-[var(--background)]">JSON</button>
+                <button type="button" onclick="deleteDraft('${d.id}')" title="Delete draft"
+                  class="px-2 py-1 rounded-md border border-[var(--border)] text-xs text-[var(--error)] hover:bg-[var(--background)]">&times;</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================
+    // RENDER CLAIMS LIST & TOTALS (ACTIVE DRAFT)
     // =========================================================
     function getTotalAmount() {
-      return state.claims.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+      return getDraftTotal(getActiveDraft());
     }
 
     function getReceiptEntries() {
-      // Flatten claims into printable receipt slots (1 slot per receipt image, or 1 placeholder slot if claim has no receipt)
+      const draft = getActiveDraft();
       const entries = [];
-      state.claims.forEach((claim, idx) => {
+      if (!draft) return entries;
+      draft.claims.forEach((claim, idx) => {
         const label = formatLabel(idx);
         if (claim.receipts && claim.receipts.length > 0) {
           claim.receipts.forEach((src, rIdx) => {
@@ -819,6 +1399,9 @@
     }
 
     function renderClaimsList() {
+      const draft = getActiveDraft();
+      if (!draft) return;
+
       const listEl = document.getElementById('claims-list');
       const emptyEl = document.getElementById('empty-claims-state');
       const footerEl = document.getElementById('queue-footer');
@@ -827,8 +1410,8 @@
       const total = getTotalAmount();
       document.getElementById('header-total').textContent = formatRM(total);
       document.getElementById('footer-total').textContent = formatRM(total);
-      document.getElementById('footer-count').textContent = state.claims.length;
-      document.getElementById('badge-count').textContent = state.claims.length;
+      document.getElementById('footer-count').textContent = draft.claims.length;
+      document.getElementById('badge-count').textContent = draft.claims.length;
 
       const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
       const receiptEntries = getReceiptEntries();
@@ -837,7 +1420,7 @@
 
       updateFormLabelBadge();
 
-      if (!state.claims.length) {
+      if (!draft.claims.length) {
         emptyEl.classList.remove('hidden');
         footerEl.classList.add('hidden');
         clearBtn.classList.add('hidden');
@@ -849,7 +1432,7 @@
       footerEl.classList.remove('hidden');
       clearBtn.classList.remove('hidden');
 
-      listEl.innerHTML = state.claims.map((claim, idx) => {
+      listEl.innerHTML = draft.claims.map((claim, idx) => {
         const label = formatLabel(idx);
         const receiptCount = (claim.receipts || []).length;
         const thumbHtml = receiptCount > 0
@@ -882,7 +1465,7 @@
               <div class="flex items-center gap-1">
                 <button type="button" onclick="moveClaim(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move up"
                   class="px-1.5 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)] disabled:opacity-30">&uarr;</button>
-                <button type="button" onclick="moveClaim(${idx}, 1)" ${idx === state.claims.length - 1 ? 'disabled' : ''} title="Move down"
+                <button type="button" onclick="moveClaim(${idx}, 1)" ${idx === draft.claims.length - 1 ? 'disabled' : ''} title="Move down"
                   class="px-1.5 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)] disabled:opacity-30">&darr;</button>
                 <button type="button" onclick="editClaim('${claim.id}')" title="Edit"
                   class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">Edit</button>
@@ -899,6 +1482,9 @@
     // RENDER COMPILED MULTI-PAGE REPORT (PAGE 1 SUMMARY + PAGE 2+ RECEIPTS)
     // =========================================================
     function buildReportHTML() {
+      const draft = getActiveDraft();
+      if (!draft) return '';
+
       const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
       const showSignatures = document.getElementById('toggle-signatures').checked;
       const total = getTotalAmount();
@@ -906,7 +1492,6 @@
       const receiptPageCount = receiptEntries.length ? Math.ceil(receiptEntries.length / perPage) : 0;
       const totalPages = 1 + receiptPageCount;
 
-      // Map each claim label to the page number(s) where its receipt appears
       const labelToPages = {};
       receiptEntries.forEach((entry, idx) => {
         const pageNum = 2 + Math.floor(idx / perPage);
@@ -914,9 +1499,8 @@
         labelToPages[entry.label].add(pageNum);
       });
 
-      // Category breakdown
       const catTotals = {};
-      state.claims.forEach(c => {
+      draft.claims.forEach(c => {
         catTotals[c.category] = (catTotals[c.category] || 0) + (Number(c.amount) || 0);
       });
       const catSummaryHtml = Object.keys(catTotals).length
@@ -929,9 +1513,8 @@
           </div>`
         : '';
 
-      // PAGE 1: SUMMARY SHEET
-      const tableRowsHtml = state.claims.length
-        ? state.claims.map((claim, idx) => {
+      const tableRowsHtml = draft.claims.length
+        ? draft.claims.map((claim, idx) => {
             const label = formatLabel(idx);
             const pagesArr = labelToPages[label] ? Array.from(labelToPages[label]) : [];
             const pageRef = claim.receipts && claim.receipts.length
@@ -967,8 +1550,8 @@
           <div>
             <div style="font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em;">Prepared By (Claimant)</div>
             <div style="height:44px;border-bottom:1px solid #9ca3af;margin-top:8px;"></div>
-            <div style="font-size:11px;color:#374151;margin-top:4px;">Name: ${escapeHtml(state.meta.claimant || '________________________')}</div>
-            <div style="font-size:11px;color:#6b7280;">Date: ${escapeHtml(state.meta.date || '____________')}</div>
+            <div style="font-size:11px;color:#374151;margin-top:4px;">Name: ${escapeHtml(draft.meta.claimant || '________________________')}</div>
+            <div style="font-size:11px;color:#6b7280;">Date: ${escapeHtml(draft.meta.date || '____________')}</div>
           </div>
           <div>
             <div style="font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em;">Verified By (PM / Site Lead)</div>
@@ -988,11 +1571,10 @@
       const page1Html = `
         <article class="report-sheet">
           <div>
-            <!-- Document Header -->
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid #111827;">
               <div>
                 <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#4b5563;">Reimbursement Claim Summary</div>
-                <h2 style="font-size:20px;font-weight:800;color:#111827;margin:2px 0 0 0;line-height:1.25;">${escapeHtml(state.meta.title || 'Site Expense Reimbursement Claim')}</h2>
+                <h2 style="font-size:20px;font-weight:800;color:#111827;margin:2px 0 0 0;line-height:1.25;">${escapeHtml(draft.meta.title || 'Site Expense Reimbursement Claim')}</h2>
               </div>
               <div style="text-align:right;background:#f3f4f6;border:1px solid #d1d5db;border-radius:6px;padding:8px 14px;flex-shrink:0;">
                 <div style="font-size:10px;font-weight:600;text-transform:uppercase;color:#4b5563;">Total Overall Claim</div>
@@ -1000,15 +1582,13 @@
               </div>
             </div>
 
-            <!-- Metadata Grid -->
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 20px;margin-top:14px;padding:10px 12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;">
-              <div><span style="color:#6b7280;">Claimant:</span> <strong style="color:#111827;">${escapeHtml(state.meta.claimant || '—')}</strong></div>
-              <div><span style="color:#6b7280;">Reference No.:</span> <strong style="font-family:monospace;color:#111827;">${escapeHtml(state.meta.ref || '—')}</strong></div>
-              <div><span style="color:#6b7280;">Project / Site:</span> <strong style="color:#111827;">${escapeHtml(state.meta.project || '—')}</strong></div>
-              <div><span style="color:#6b7280;">Claim Date:</span> <strong style="font-family:monospace;color:#111827;">${escapeHtml(state.meta.date || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Claimant:</span> <strong style="color:#111827;">${escapeHtml(draft.meta.claimant || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Reference No.:</span> <strong style="font-family:monospace;color:#111827;">${escapeHtml(draft.meta.ref || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Project / Site:</span> <strong style="color:#111827;">${escapeHtml(draft.meta.project || '—')}</strong></div>
+              <div><span style="color:#6b7280;">Claim Date:</span> <strong style="font-family:monospace;color:#111827;">${escapeHtml(draft.meta.date || '—')}</strong></div>
             </div>
 
-            <!-- Claims Table -->
             <div style="margin-top:16px;overflow-x:auto;">
               <table style="width:100%;border-collapse:collapse;">
                 <thead>
@@ -1026,7 +1606,7 @@
                 <tfoot>
                   <tr style="background:#f9fafb;border-top:2px solid #111827;border-bottom:2px solid #111827;">
                     <td colspan="4" style="padding:10px 8px;text-align:right;font-size:13px;font-weight:800;color:#111827;">
-                      TOTAL OVERALL CLAIM (${state.claims.length} ${state.claims.length === 1 ? 'ITEM' : 'ITEMS'})
+                      TOTAL OVERALL CLAIM (${draft.claims.length} ${draft.claims.length === 1 ? 'ITEM' : 'ITEMS'})
                     </td>
                     <td style="padding:10px 8px;text-align:right;font-family:monospace;font-size:14px;font-weight:800;color:#111827;white-space:nowrap;">
                       ${formatRM(total)}
@@ -1042,14 +1622,13 @@
           <div>
             ${signatureBlockHtml}
             <div style="margin-top:16px;padding-top:8px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:11px;color:#6b7280;">
-              <span>${escapeHtml(state.meta.ref || 'Claim Summary')} &bull; ${escapeHtml(state.meta.project || 'Site Reimbursement')}</span>
+              <span>${escapeHtml(draft.meta.ref || 'Claim Summary')} &bull; ${escapeHtml(draft.meta.project || 'Site Reimbursement')}</span>
               <span>Page 1 of ${totalPages}</span>
             </div>
           </div>
         </article>
       `;
 
-      // PAGE 2+: LABELED RECEIPT PAGES
       let receiptPagesHtml = '';
       for (let i = 0; i < receiptEntries.length; i += perPage) {
         const chunk = receiptEntries.slice(i, i + perPage);
@@ -1089,7 +1668,7 @@
                   <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#111827;">Attached Receipts</span>
                   <span style="font-size:11.5px;color:#6b7280;margin-left:8px;">Match labels with Page 1 Summary</span>
                 </div>
-                <span style="font-size:11px;font-family:monospace;color:#4b5563;">${escapeHtml(state.meta.ref || '')}</span>
+                <span style="font-size:11px;font-family:monospace;color:#4b5563;">${escapeHtml(draft.meta.ref || '')}</span>
               </div>
 
               <div style="display:flex;flex-direction:column;gap:14px;flex:1;">
@@ -1098,7 +1677,7 @@
             </div>
 
             <div style="margin-top:14px;padding-top:8px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:11px;color:#6b7280;">
-              <span>${escapeHtml(state.meta.title || 'Site Expense Reimbursement Claim')}</span>
+              <span>${escapeHtml(draft.meta.title || 'Site Expense Reimbursement Claim')}</span>
               <span>Page ${pageNum} of ${totalPages}</span>
             </div>
           </article>
@@ -1110,7 +1689,6 @@
 
     function renderReport() {
       document.getElementById('report-pages-container').innerHTML = buildReportHTML();
-      // Update page badge
       const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
       const receiptEntries = getReceiptEntries();
       const totalPages = 1 + (receiptEntries.length ? Math.ceil(receiptEntries.length / perPage) : 0);
@@ -1118,13 +1696,15 @@
     }
 
     function downloadStandaloneReport() {
+      const draft = getActiveDraft();
+      if (!draft) return;
       const reportHtml = buildReportHTML();
-      const safeRef = (state.meta.ref || 'claim-report').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const safeRef = (draft.meta.ref || 'claim-report').replace(/[^a-zA-Z0-9_-]/g, '_');
       const doc = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>${escapeHtml(state.meta.title || 'Claim Report')} (${escapeHtml(state.meta.ref || '')})</title>
+  <title>${escapeHtml(draft.meta.title || 'Claim Report')} (${escapeHtml(draft.meta.ref || '')})</title>
   <style>
     body { margin: 0; padding: 24px 12px; background: #e5e7eb; font-family: system-ui, -apple-system, sans-serif; color: #111827; }
     .toolbar { max-width: 210mm; margin: 0 auto 16px auto; display: flex; justify-content: flex-end; gap: 8px; }
@@ -1294,6 +1874,9 @@
     }
 
     async function downloadCompiledPDF() {
+      const draft = getActiveDraft();
+      if (!draft) return;
+
       const btn = document.getElementById('download-pdf-btn');
       const labelEl = document.getElementById('download-pdf-label');
       btn.disabled = true;
@@ -1302,7 +1885,7 @@
       try {
         const W = 1240;
         const H = 1754;
-        const M = 76; // margin
+        const M = 76;
         const CW = W - M * 2;
         const perPage = parseInt(document.getElementById('receipts-per-page').value, 10) || 2;
         const showSignatures = document.getElementById('toggle-signatures').checked;
@@ -1330,19 +1913,17 @@
 
         let y = M;
 
-        // Top Header
         ctx.fillStyle = '#4b5563';
         ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
         ctx.fillText('REIMBURSEMENT CLAIM SUMMARY', M, y + 16);
 
         ctx.fillStyle = '#111827';
         ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
-        const titleLines = wrapCanvasText(ctx, state.meta.title || 'Site Expense Reimbursement Claim', CW - 290);
+        const titleLines = wrapCanvasText(ctx, draft.meta.title || 'Site Expense Reimbursement Claim', CW - 290);
         titleLines.slice(0, 2).forEach((ln, idx) => {
           ctx.fillText(ln, M, y + 54 + idx * 38);
         });
 
-        // Total Box on Top Right
         const boxW = 265;
         const boxH = 82;
         drawRoundedRect(ctx, W - M - boxW, y, boxW, boxH, 10, '#f3f4f6', '#d1d5db');
@@ -1360,9 +1941,7 @@
         ctx.fillRect(M, y, CW, 3);
         y += 22;
 
-        // Metadata Box
         drawRoundedRect(ctx, M, y, CW, 88, 8, '#f9fafb', '#e5e7eb');
-        ctx.font = '18px system-ui, -apple-system, sans-serif';
         const midX = M + CW / 2 + 12;
         const drawMetaPair = (label, val, x, yy, mono) => {
           ctx.fillStyle = '#6b7280';
@@ -1373,14 +1952,13 @@
           ctx.font = mono ? 'bold 18px monospace' : 'bold 18px system-ui, -apple-system, sans-serif';
           ctx.fillText(val || '—', x + lw, yy);
         };
-        drawMetaPair('Claimant:', state.meta.claimant, M + 18, y + 34, false);
-        drawMetaPair('Reference No.:', state.meta.ref, midX, y + 34, true);
-        drawMetaPair('Project / Site:', state.meta.project, M + 18, y + 68, false);
-        drawMetaPair('Claim Date:', state.meta.date, midX, y + 68, true);
+        drawMetaPair('Claimant:', draft.meta.claimant, M + 18, y + 34, false);
+        drawMetaPair('Reference No.:', draft.meta.ref, midX, y + 34, true);
+        drawMetaPair('Project / Site:', draft.meta.project, M + 18, y + 68, false);
+        drawMetaPair('Claim Date:', draft.meta.date, midX, y + 68, true);
 
         y += 116;
 
-        // Table Columns
         const colLabel = M;
         const colDate = M + 100;
         const colItem = M + 235;
@@ -1388,7 +1966,6 @@
         const colAmt = W - M - 14;
         const itemMaxW = colRef - colItem - 24;
 
-        // Table Header
         ctx.fillStyle = '#f3f4f6';
         ctx.fillRect(M, y, CW, 44);
         ctx.fillStyle = '#d1d5db';
@@ -1409,11 +1986,10 @@
 
         y += 46;
 
-        // Table Rows
         const footerReserve = showSignatures ? 255 : 95;
         const maxTableY = H - M - footerReserve;
 
-        if (!state.claims.length) {
+        if (!draft.claims.length) {
           ctx.fillStyle = '#6b7280';
           ctx.font = '20px system-ui, -apple-system, sans-serif';
           ctx.textAlign = 'center';
@@ -1421,8 +1997,8 @@
           ctx.textAlign = 'left';
           y += 100;
         } else {
-          state.claims.forEach((claim, idx) => {
-            if (y > maxTableY - 70) return; // keep summary clean on page 1
+          draft.claims.forEach((claim, idx) => {
+            if (y > maxTableY - 70) return;
             const label = formatLabel(idx);
             const pagesArr = labelToPages[label] ? Array.from(labelToPages[label]) : [];
             const pageRef = claim.receipts && claim.receipts.length ? `Pg ${pagesArr.join(', ')}` : 'No img';
@@ -1435,7 +2011,6 @@
 
             const rowH = Math.max(58, 22 + tLines.length * 24 + dLines.length * 20);
 
-            // Label badge
             drawRoundedRect(ctx, colLabel + 8, y + 14, 72, 30, 6, '#111827', null);
             ctx.fillStyle = '#ffffff';
             ctx.font = 'bold 16px monospace';
@@ -1443,12 +2018,10 @@
             ctx.fillText(label, colLabel + 44, y + 34);
             ctx.textAlign = 'left';
 
-            // Date
             ctx.fillStyle = '#4b5563';
             ctx.font = '17px monospace';
             ctx.fillText(claim.date || '-', colDate, y + 34);
 
-            // Title + Desc
             ctx.fillStyle = '#111827';
             ctx.font = 'bold 19px system-ui, -apple-system, sans-serif';
             tLines.forEach((ln, li) => ctx.fillText(ln, colItem, y + 32 + li * 24));
@@ -1457,13 +2030,11 @@
             ctx.font = '16px system-ui, -apple-system, sans-serif';
             dLines.forEach((ln, li) => ctx.fillText(ln, colItem, y + 32 + tLines.length * 24 + li * 20));
 
-            // Ref
             ctx.fillStyle = '#4b5563';
             ctx.font = '16px system-ui, -apple-system, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText(pageRef, colRef + 45, y + 34);
 
-            // Amount
             ctx.fillStyle = '#111827';
             ctx.font = 'bold 19px monospace';
             ctx.textAlign = 'right';
@@ -1476,7 +2047,6 @@
           });
         }
 
-        // Grand Total Row
         ctx.fillStyle = '#f9fafb';
         ctx.fillRect(M, y, CW, 54);
         ctx.fillStyle = '#111827';
@@ -1486,15 +2056,14 @@
         ctx.fillStyle = '#111827';
         ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText(`TOTAL OVERALL CLAIM (${state.claims.length} ${state.claims.length === 1 ? 'ITEM' : 'ITEMS'})`, colRef + 70, y + 34);
+        ctx.fillText(`TOTAL OVERALL CLAIM (${draft.claims.length} ${draft.claims.length === 1 ? 'ITEM' : 'ITEMS'})`, colRef + 70, y + 34);
         ctx.font = 'bold 22px monospace';
         ctx.fillText(formatRM(total), colAmt, y + 34);
         ctx.textAlign = 'left';
         y += 74;
 
-        // Category Subtotals
         const catTotals = {};
-        state.claims.forEach(c => {
+        draft.claims.forEach(c => {
           catTotals[c.category] = (catTotals[c.category] || 0) + (Number(c.amount) || 0);
         });
         let pillX = M;
@@ -1513,14 +2082,13 @@
           pillX += pw + 10;
         });
 
-        // Signature Block at bottom of Page 1
         if (showSignatures) {
           const sigY = H - M - 190;
           ctx.fillStyle = '#e5e7eb';
           ctx.fillRect(M, sigY - 22, CW, 1.5);
           const colW = (CW - 60) / 3;
           const sigCols = [
-            ['PREPARED BY (CLAIMANT)', state.meta.claimant || '________________________', state.meta.date || '____________'],
+            ['PREPARED BY (CLAIMANT)', draft.meta.claimant || '________________________', draft.meta.date || '____________'],
             ['VERIFIED BY (PM / SITE LEAD)', '________________________', '____________'],
             ['APPROVED BY (FINANCE)', '________________________', '____________']
           ];
@@ -1539,13 +2107,12 @@
           });
         }
 
-        // Page 1 Footer
         const footY = H - M + 12;
         ctx.fillStyle = '#e5e7eb';
         ctx.fillRect(M, footY - 28, CW, 1.5);
         ctx.fillStyle = '#6b7280';
         ctx.font = '16px system-ui, -apple-system, sans-serif';
-        ctx.fillText(`${state.meta.ref || 'Claim Summary'}  •  ${state.meta.project || 'Site Reimbursement'}`, M, footY);
+        ctx.fillText(`${draft.meta.ref || 'Claim Summary'}  •  ${draft.meta.project || 'Site Reimbursement'}`, M, footY);
         ctx.textAlign = 'right';
         ctx.fillText(`Page 1 of ${totalPages}`, W - M, footY);
         ctx.textAlign = 'left';
@@ -1564,7 +2131,6 @@
           pctx.fillStyle = '#ffffff';
           pctx.fillRect(0, 0, W, H);
 
-          // Page Header
           let py = M;
           pctx.fillStyle = '#111827';
           pctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
@@ -1575,7 +2141,7 @@
           pctx.textAlign = 'right';
           pctx.fillStyle = '#4b5563';
           pctx.font = '17px monospace';
-          pctx.fillText(state.meta.ref || '', W - M, py + 20);
+          pctx.fillText(draft.meta.ref || '', W - M, py + 20);
           pctx.textAlign = 'left';
 
           py += 34;
@@ -1591,17 +2157,14 @@
             const entry = chunk[ci];
             const cy = py + ci * (cardH + gap);
 
-            // Card Outer Border
             drawRoundedRect(pctx, M, cy, CW, cardH, 10, '#ffffff', '#d1d5db');
 
-            // Card Header Bar
             const headerH = 74;
             pctx.fillStyle = '#f3f4f6';
             pctx.fillRect(M + 1, cy + 1, CW - 2, headerH);
             pctx.fillStyle = '#d1d5db';
             pctx.fillRect(M, cy + headerH, CW, 1.5);
 
-            // Label Badge
             pctx.font = 'bold 18px monospace';
             const badgeW = Math.max(82, pctx.measureText(entry.subLabel).width + 24);
             drawRoundedRect(pctx, M + 16, cy + 20, badgeW, 34, 6, '#111827', null);
@@ -1610,7 +2173,6 @@
             pctx.fillText(entry.subLabel, M + 16 + badgeW / 2, cy + 43);
             pctx.textAlign = 'left';
 
-            // Title & Meta
             const textX = M + 16 + badgeW + 16;
             pctx.fillStyle = '#111827';
             pctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
@@ -1624,7 +2186,6 @@
             pctx.font = '16px system-ui, -apple-system, sans-serif';
             pctx.fillText(`${entry.claim.category}  •  ${entry.claim.date || '-'}`, textX, cy + 58);
 
-            // Claimed RM Amount on Right
             pctx.textAlign = 'right';
             pctx.fillStyle = '#6b7280';
             pctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
@@ -1651,7 +2212,6 @@
               imgTop += noteH + 2;
             }
 
-            // Image Frame
             const imgAreaX = M + 14;
             const imgAreaY = imgTop + 12;
             const imgAreaW = CW - 28;
@@ -1679,12 +2239,11 @@
             }
           }
 
-          // Receipt Page Footer
           pctx.fillStyle = '#e5e7eb';
           pctx.fillRect(M, footY - 28, CW, 1.5);
           pctx.fillStyle = '#6b7280';
           pctx.font = '16px system-ui, -apple-system, sans-serif';
-          pctx.fillText(state.meta.title || 'Site Expense Reimbursement Claim', M, footY);
+          pctx.fillText(draft.meta.title || 'Site Expense Reimbursement Claim', M, footY);
           pctx.textAlign = 'right';
           pctx.fillText(`Page ${pageNum} of ${totalPages}`, W - M, footY);
           pctx.textAlign = 'left';
@@ -1692,10 +2251,9 @@
           pageCanvases.push(cp);
         }
 
-        // Convert pages to JPEG bytes & assemble PDF
         const jpegBytesList = pageCanvases.map(cv => dataUrlToUint8Array(cv.toDataURL('image/jpeg', 0.90)));
         const pdfBytes = buildPdfFromJpegs(jpegBytesList, W, H);
-        const safeRef = (state.meta.ref || 'claim-report').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeRef = (draft.meta.ref || 'claim-report').replace(/[^a-zA-Z0-9_-]/g, '_');
 
         const blob = new Blob([pdfBytes], { type: 'application/pdf' });
         const url = URL.createObjectURL(blob);
@@ -1722,23 +2280,32 @@
     // =========================================================
     function switchTab(tab) {
       activeTab = tab;
-      const buildView = document.getElementById('view-build');
-      const outputView = document.getElementById('view-output');
-      const tabBuild = document.getElementById('tab-build');
-      const tabOutput = document.getElementById('tab-output');
+      const views = {
+        drafts: document.getElementById('view-drafts'),
+        build: document.getElementById('view-build'),
+        output: document.getElementById('view-output')
+      };
+      const tabs = {
+        drafts: document.getElementById('tab-drafts'),
+        build: document.getElementById('tab-build'),
+        output: document.getElementById('tab-output')
+      };
 
-      if (tab === 'build') {
-        buildView.classList.remove('hidden');
-        outputView.classList.add('hidden');
-        tabBuild.className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)]';
-        tabOutput.className = 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
-      } else {
-        buildView.classList.add('hidden');
-        outputView.classList.remove('hidden');
-        tabOutput.className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)]';
-        tabBuild.className = 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
-        renderReport();
-      }
+      const activeClass = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]';
+      const inactiveClass = 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+
+      Object.keys(views).forEach(k => {
+        if (k === tab) {
+          views[k].classList.remove('hidden');
+          tabs[k].className = activeClass;
+        } else {
+          views[k].classList.add('hidden');
+          tabs[k].className = inactiveClass;
+        }
+      });
+
+      if (tab === 'drafts') renderDraftsList();
+      if (tab === 'output') renderReport();
     }
 
     function openLightbox(src, caption) {
@@ -1753,7 +2320,9 @@
     }
 
     function openClaimLightbox(idx) {
-      const claim = state.claims[idx];
+      const draft = getActiveDraft();
+      if (!draft) return;
+      const claim = draft.claims[idx];
       if (!claim || !claim.receipts || !claim.receipts.length) return;
       openLightbox(claim.receipts[0], `${formatLabel(idx)} — ${claim.title} (${formatRM(claim.amount)})`);
     }
@@ -1764,7 +2333,7 @@
     }
 
     // =========================================================
-    // SAMPLE RECEIPT GENERATOR (CRISP THERMAL RECEIPTS VIA CANVAS)
+    // SAMPLE RECEIPT GENERATOR
     // =========================================================
     function generateThermalReceipt(shopName, address, dateStr, receiptNo, items, totalAmt) {
       const w = 440;
@@ -1775,14 +2344,12 @@
       canvas.height = h;
       const ctx = canvas.getContext('2d');
 
-      // Paper background
       ctx.fillStyle = '#fcfbf7';
       ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = '#d1d5db';
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, w - 2, h - 2);
 
-      // Header
       ctx.fillStyle = '#111827';
       ctx.textAlign = 'center';
       ctx.font = 'bold 18px monospace';
@@ -1792,7 +2359,6 @@
       ctx.fillText(address, w / 2, 58);
       ctx.fillText('OFFICIAL CASH RECEIPT', w / 2, 78);
 
-      // Divider
       ctx.strokeStyle = '#9ca3af';
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -1800,7 +2366,6 @@
       ctx.lineTo(w - 24, 94);
       ctx.stroke();
 
-      // Meta
       ctx.textAlign = 'left';
       ctx.fillStyle = '#374151';
       ctx.font = '13px monospace';
@@ -1813,7 +2378,6 @@
       ctx.lineTo(w - 24, 132);
       ctx.stroke();
 
-      // Items
       let y = 158;
       ctx.fillStyle = '#111827';
       items.forEach(([desc, price]) => {
@@ -1825,7 +2389,6 @@
         y += lineH;
       });
 
-      // Total
       y += 6;
       ctx.beginPath();
       ctx.moveTo(24, y);
@@ -1850,13 +2413,15 @@
     }
 
     function loadSampleClaims() {
+      const draft = getActiveDraft();
+      if (!draft) return;
       const d = todayISO();
-      state.meta.claimant = state.meta.claimant || 'Ahmad Faizal (Site Engineer)';
-      state.meta.project = state.meta.project || 'Residensi Timur — Block B Civil Works';
-      state.meta.date = state.meta.date || d;
-      state.meta.ref = state.meta.ref || 'CLM-2026-014';
+      draft.meta.claimant = draft.meta.claimant || 'Ahmad Faizal (Site Engineer)';
+      draft.meta.project = draft.meta.project || 'Residensi Timur — Block B Civil Works';
+      draft.meta.date = draft.meta.date || d;
+      draft.meta.ref = draft.meta.ref || computeNextRefNo();
 
-      state.claims = [
+      draft.claims = [
         {
           id: 'sample_1',
           title: 'PVC Pipes (50mm), Elbows & Solvent Cement',
@@ -1920,23 +2485,66 @@
         }
       ];
 
-      bindMetaInputs();
-      saveState();
+      syncMetaInputsFromActive();
+      markSavingAndPersist(draft);
       renderAll();
     }
 
     function renderAll() {
+      renderDraftsList();
       renderClaimsList();
       if (activeTab === 'output') renderReport();
     }
 
     // =========================================================
-    // INIT
+    // INIT & LEGACY MIGRATION
     // =========================================================
-    loadState();
-    bindMetaInputs();
-    switchTab('build');
-    renderAll();
+    async function initApp() {
+      bindMetaInputListeners();
+      try {
+        db = await openDB();
+        drafts = await dbGetAll(STORE_DRAFTS);
+        lastClaimant = (await dbGetPref('lastClaimant')) || '';
+        const savedActiveId = await dbGetPref('activeDraftId');
+
+        // Migrate legacy single-draft localStorage data if IndexedDB is empty
+        if (!drafts.length) {
+          let migrated = null;
+          try {
+            const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+            if (legacyRaw) {
+              const legacy = JSON.parse(legacyRaw);
+              if (legacy && (legacy.meta || (legacy.claims && legacy.claims.length))) {
+                migrated = makeFreshDraft({
+                  meta: legacy.meta || {},
+                  claims: Array.isArray(legacy.claims) ? legacy.claims : []
+                });
+              }
+            }
+          } catch (e) {}
+
+          const initial = migrated || makeFreshDraft();
+          drafts = [initial];
+          activeDraftId = initial.id;
+          await dbPut(STORE_DRAFTS, initial);
+          await dbSetPref('activeDraftId', activeDraftId);
+        } else {
+          drafts.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          activeDraftId = drafts.some(d => d.id === savedActiveId) ? savedActiveId : drafts[0].id;
+        }
+      } catch (err) {
+        console.warn('IndexedDB unavailable, falling back to in-memory session:', err);
+        const fallback = makeFreshDraft();
+        drafts = [fallback];
+        activeDraftId = fallback.id;
+      }
+
+      syncMetaInputsFromActive();
+      switchTab('build');
+      renderAll();
+    }
+
+    initApp();
   </script>
 </body>
 </html>
